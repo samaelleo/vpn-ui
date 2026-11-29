@@ -16,6 +16,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v2/util/common"
 
 	"github.com/vishvananda/netlink"
+	"golang.org/x/sys/unix"
 	"golang.zx2c4.com/wireguard/wgctrl"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 )
@@ -614,8 +615,9 @@ func vpnOutEnsureLink(iface string, mtu int, addrs []*netlink.Addr, mk func(netl
 	if err := vpnOutSyncAddrs(link, addrs); err != nil {
 		return err
 	}
-	// The address carries its own on-link route (a /24 gives the kernel a connected
-	// route for the tunnel subnet, a /32 gives none), which is all the driver installs.
+	// The address supplies source selection on the device while IFA_F_NOPREFIXROUTE
+	// keeps the kernel out of `main` even when the peer uses /24 or /64 (all egress
+	// goes through the private table installed by vpnOutBindEgress).
 	return netlink.LinkSetUp(link)
 }
 
@@ -648,7 +650,12 @@ func vpnOutSyncAddrs(link netlink.Link, want []*netlink.Addr) error {
 		}
 	}
 	for _, a := range want {
-		if err := netlink.AddrReplace(link, a); err != nil {
+		// Suppress the kernel's automatic connected prefix route in `main` (for
+		// prefixes narrower than host scope such as /24 or /64) so it cannot
+		// collide with local server inbounds sharing that subnet.
+		addr := *a
+		addr.Flags |= unix.IFA_F_NOPREFIXROUTE
+		if err := netlink.AddrReplace(link, &addr); err != nil {
 			return fmt.Errorf("could not assign %s to %s: %w", a.IPNet, link.Attrs().Name, err)
 		}
 	}

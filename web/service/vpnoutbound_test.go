@@ -2,8 +2,13 @@ package service
 
 import (
 	"encoding/json"
+	"errors"
+	"net"
 	"strings"
 	"testing"
+
+	"github.com/vishvananda/netlink"
+	"golang.org/x/sys/unix"
 )
 
 // Masking and keep-on-blank are one mechanism, not two, and the pair is what makes an
@@ -154,4 +159,268 @@ func TestMaskThenMergeRoundTrip(t *testing.T) {
 	if got["mtu"] != float64(1380) {
 		t.Errorf("mtu = %v, want the edit to have taken", got["mtu"])
 	}
+}
+
+func mustTestCIDR(t *testing.T, s string) *net.IPNet {
+	t.Helper()
+	_, n, err := net.ParseCIDR(s)
+	if err != nil {
+		t.Fatalf("ParseCIDR(%q): %v", s, err)
+	}
+	return n
+}
+
+func TestVpnOutIsStaleMainKernelRoute(t *testing.T) {
+	const devIdx = 1512
+	tests := []struct {
+		name string
+		r    netlink.Route
+		want bool
+	}{
+		{
+			name: "ipv4 connected subnet in main on tunnel device",
+			r: netlink.Route{
+				Table:     unix.RT_TABLE_MAIN,
+				LinkIndex: devIdx,
+				Protocol:  unix.RTPROT_KERNEL,
+				Dst:       mustTestCIDR(t, "10.3.0.0/24"),
+			},
+			want: true,
+		},
+		{
+			name: "ipv4 peer /32 kernel route in main on tunnel device",
+			r: netlink.Route{
+				Table:     unix.RT_TABLE_MAIN,
+				LinkIndex: devIdx,
+				Protocol:  unix.RTPROT_KERNEL,
+				Dst:       mustTestCIDR(t, "10.0.2.6/32"),
+			},
+			want: true,
+		},
+		{
+			name: "ipv6 ULA subnet in main on tunnel device",
+			r: netlink.Route{
+				Table:     unix.RT_TABLE_MAIN,
+				LinkIndex: devIdx,
+				Protocol:  unix.RTPROT_KERNEL,
+				Dst:       mustTestCIDR(t, "fd00:1::/64"),
+			},
+			want: true,
+		},
+		{
+			name: "ipv6 link-local preserved",
+			r: netlink.Route{
+				Table:     unix.RT_TABLE_MAIN,
+				LinkIndex: devIdx,
+				Protocol:  unix.RTPROT_KERNEL,
+				Dst:       mustTestCIDR(t, "fe80::/64"),
+			},
+			want: false,
+		},
+		{
+			name: "multicast route preserved",
+			r: netlink.Route{
+				Table:     unix.RT_TABLE_MAIN,
+				LinkIndex: devIdx,
+				Protocol:  unix.RTPROT_KERNEL,
+				Dst:       mustTestCIDR(t, "ff00::/8"),
+			},
+			want: false,
+		},
+		{
+			name: "static operator route preserved",
+			r: netlink.Route{
+				Table:     unix.RT_TABLE_MAIN,
+				LinkIndex: devIdx,
+				Protocol:  unix.RTPROT_STATIC,
+				Dst:       mustTestCIDR(t, "10.3.0.0/24"),
+			},
+			want: false,
+		},
+		{
+			name: "another interface's route (e.g. inbound tun-ovpn-4-t) preserved",
+			r: netlink.Route{
+				Table:     unix.RT_TABLE_MAIN,
+				LinkIndex: 1564,
+				Protocol:  unix.RTPROT_KERNEL,
+				Dst:       mustTestCIDR(t, "10.3.0.0/24"),
+			},
+			want: false,
+		},
+		{
+			name: "private table route preserved",
+			r: netlink.Route{
+				Table:     vpnOutRouteTableBase + devIdx,
+				LinkIndex: devIdx,
+				Protocol:  unix.RTPROT_KERNEL,
+				Dst:       mustTestCIDR(t, "10.3.0.0/24"),
+			},
+			want: false,
+		},
+		{
+			name: "nil dst ignored",
+			r: netlink.Route{
+				Table:     unix.RT_TABLE_MAIN,
+				LinkIndex: devIdx,
+				Protocol:  unix.RTPROT_KERNEL,
+			},
+			want: false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := vpnOutIsStaleMainKernelRoute(tc.r, devIdx); got != tc.want {
+				t.Errorf("vpnOutIsStaleMainKernelRoute(%+v) = %v, want %v", tc.r, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestVpnOutStripMainKernelRoutes(t *testing.T) {
+	const devIdx = 1512
+	origList := vpnOutListMainRoutes
+	origDel := vpnOutDelRoute
+	t.Cleanup(func() {
+		vpnOutListMainRoutes = origList
+		vpnOutDelRoute = origDel
+	})
+
+	routes := []netlink.Route{
+		{Table: unix.RT_TABLE_MAIN, LinkIndex: devIdx, Protocol: unix.RTPROT_KERNEL, Dst: mustTestCIDR(t, "10.3.0.0/24")},
+		{Table: unix.RT_TABLE_MAIN, LinkIndex: devIdx, Protocol: unix.RTPROT_STATIC, Dst: mustTestCIDR(t, "172.16.0.0/24")},
+		{Table: unix.RT_TABLE_MAIN, LinkIndex: devIdx, Protocol: unix.RTPROT_KERNEL, Dst: mustTestCIDR(t, "fe80::/64")},
+		{Table: unix.RT_TABLE_MAIN, LinkIndex: 1564, Protocol: unix.RTPROT_KERNEL, Dst: mustTestCIDR(t, "10.3.0.0/24")},
+		{Table: unix.RT_TABLE_MAIN, LinkIndex: devIdx, Protocol: unix.RTPROT_KERNEL, Dst: mustTestCIDR(t, "10.8.0.0/24")},
+	}
+	vpnOutListMainRoutes = func(linkIndex int) ([]netlink.Route, error) {
+		if linkIndex != devIdx {
+			t.Fatalf("linkIndex = %d, want %d", linkIndex, devIdx)
+		}
+		return routes, nil
+	}
+
+	var deleted []string
+	vpnOutDelRoute = func(r *netlink.Route) error {
+		deleted = append(deleted, r.Dst.String())
+		if r.Dst.String() == "10.8.0.0/24" {
+			return errors.New("simulated EPERM")
+		}
+		return nil
+	}
+
+	got := vpnOutStripMainKernelRoutes(devIdx, "ovpnc-ov")
+	if got != 1 {
+		t.Errorf("stripped = %d, want 1 (second delete failed)", got)
+	}
+	if len(deleted) != 2 || deleted[0] != "10.3.0.0/24" || deleted[1] != "10.8.0.0/24" {
+		t.Errorf("deleted = %v, want [10.3.0.0/24 10.8.0.0/24]", deleted)
+	}
+}
+
+func TestReconcileVpnOutEgress(t *testing.T) {
+	origListRules := vpnOutListRules
+	origUpIdx := vpnOutUpLinkIndex
+	origListMain := vpnOutListMainRoutes
+	origDelRoute := vpnOutDelRoute
+	origHasDef := vpnOutTableHasDeviceDefault
+	origRebind := vpnOutRebindEgress
+	origVia := vpnOutReconcileViaAndIcmp
+	t.Cleanup(func() {
+		vpnOutListRules = origListRules
+		vpnOutUpLinkIndex = origUpIdx
+		vpnOutListMainRoutes = origListMain
+		vpnOutDelRoute = origDelRoute
+		vpnOutTableHasDeviceDefault = origHasDef
+		vpnOutRebindEgress = origRebind
+		vpnOutReconcileViaAndIcmp = origVia
+	})
+
+	tunnels := []VpnOutboundConfig{
+		{Tag: "ov", Kind: VpnOutOpenVPN, Enable: true, Iface: "ovpnc-ov"},
+		{Tag: "off", Kind: VpnOutOpenVPN, Enable: false, Iface: "ovpnc-off"},
+		{Tag: "down", Kind: VpnOutOpenVPN, Enable: true, Iface: "ovpnc-down"},
+	}
+
+	const ovIdx = 1512
+	ovTable := vpnOutRouteTableBase + ovIdx
+
+	t.Run("strips re-injected kernel route on reconnect without rebinding healthy table", func(t *testing.T) {
+		vpnOutUpLinkIndex = func(iface string) (int, bool) {
+			if iface == "ovpnc-ov" {
+				return ovIdx, true
+			}
+			return 0, false
+		}
+		vpnOutListRules = func() ([]vpnOutRule, []netlink.Rule, error) {
+			return []vpnOutRule{{Priority: ovTable, OifName: "ovpnc-ov", Table: ovTable}}, nil, nil
+		}
+		vpnOutTableHasDeviceDefault = func(table, linkIndex int) bool {
+			return table == ovTable && linkIndex == ovIdx
+		}
+		vpnOutListMainRoutes = func(linkIndex int) ([]netlink.Route, error) {
+			return []netlink.Route{
+				{Table: unix.RT_TABLE_MAIN, LinkIndex: linkIndex, Protocol: unix.RTPROT_KERNEL, Dst: mustTestCIDR(t, "10.3.0.0/24")},
+			}, nil
+		}
+		var deleted []string
+		vpnOutDelRoute = func(r *netlink.Route) error {
+			deleted = append(deleted, r.Dst.String())
+			return nil
+		}
+		rebound := 0
+		vpnOutRebindEgress = func(string) error {
+			rebound++
+			return nil
+		}
+		viaSyncs := 0
+		vpnOutReconcileViaAndIcmp = func([]VpnOutboundConfig) { viaSyncs++ }
+
+		reconcileVpnOutEgress(tunnels)
+
+		if len(deleted) != 1 || deleted[0] != "10.3.0.0/24" {
+			t.Errorf("deleted = %v, want [10.3.0.0/24]", deleted)
+		}
+		if rebound != 0 || viaSyncs != 0 {
+			t.Errorf("rebound=%d viaSyncs=%d, want 0/0 when table and rule already match", rebound, viaSyncs)
+		}
+	})
+
+	t.Run("rebinds and updates via/icmp when ifindex changed after restart", func(t *testing.T) {
+		const newIdx = 1605
+		vpnOutUpLinkIndex = func(iface string) (int, bool) {
+			if iface == "ovpnc-ov" {
+				return newIdx, true
+			}
+			return 0, false
+		}
+		vpnOutListRules = func() ([]vpnOutRule, []netlink.Rule, error) {
+			// Only the old table rule exists; newIdx rule is missing.
+			return []vpnOutRule{{Priority: ovTable, OifName: "ovpnc-ov", Table: ovTable}}, nil, nil
+		}
+		vpnOutTableHasDeviceDefault = func(int, int) bool { return false }
+		vpnOutListMainRoutes = func(int) ([]netlink.Route, error) { return nil, nil }
+		vpnOutDelRoute = func(*netlink.Route) error { return nil }
+
+		var rebound []string
+		vpnOutRebindEgress = func(iface string) error {
+			rebound = append(rebound, iface)
+			return nil
+		}
+		viaSyncs := 0
+		vpnOutReconcileViaAndIcmp = func([]VpnOutboundConfig) { viaSyncs++ }
+
+		reconcileVpnOutEgress(tunnels)
+
+		if len(rebound) != 1 || rebound[0] != "ovpnc-ov" {
+			t.Errorf("rebound = %v, want [ovpnc-ov]", rebound)
+		}
+		if viaSyncs != 1 {
+			t.Errorf("viaSyncs = %d, want 1", viaSyncs)
+		}
+	})
+
+	t.Run("public ReconcileEgress no-ops cleanly without a database handle", func(t *testing.T) {
+		(&VpnOutboundService{}).ReconcileEgress()
+	})
 }

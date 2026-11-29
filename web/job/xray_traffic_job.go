@@ -15,25 +15,26 @@ import (
 
 // XrayTrafficJob collects and processes traffic statistics from Xray, updating the database and optionally informing external APIs.
 type XrayTrafficJob struct {
-	adminService    service.AdminService
-	settingService  service.SettingService
-	xrayService     service.XrayService
-	inboundService  service.InboundService
-	outboundService service.OutboundService
-	l2tpService     service.L2tpService
-	pptpService     service.PptpService
-	openvpnService  service.OpenVpnService
-	ocservService   service.OcservService
-	sstpService     service.SstpService
-	ikev2Service    service.Ikev2Service
-	wgcService      service.WgcService
-	awgService      service.AwgService
-	greService      service.GreService
-	mtprotoService  service.MtprotoService
-	sshService      service.SshService
-	nftService      service.NftService
-	radiusService   *service.RadiusService
-	sweeper         *rbridge.Sweeper
+	adminService       service.AdminService
+	settingService     service.SettingService
+	xrayService        service.XrayService
+	inboundService     service.InboundService
+	outboundService    service.OutboundService
+	l2tpService        service.L2tpService
+	pptpService        service.PptpService
+	openvpnService     service.OpenVpnService
+	ocservService      service.OcservService
+	sstpService        service.SstpService
+	ikev2Service       service.Ikev2Service
+	wgcService         service.WgcService
+	awgService         service.AwgService
+	greService         service.GreService
+	mtprotoService     service.MtprotoService
+	sshService         service.SshService
+	vpnOutboundService service.VpnOutboundService
+	nftService         service.NftService
+	radiusService      *service.RadiusService
+	sweeper            *rbridge.Sweeper
 }
 
 // NewXrayTrafficJob creates a new traffic collection job instance.
@@ -152,6 +153,10 @@ func (j *XrayTrafficJob) Run() {
 	// account comes back. Cheap in the steady state: it reloads only when the admissible
 	// set changed. eap-mschapv2 is untouched (its RADIUS re-auth already enforces).
 	j.ikev2Service.ReconcileDisabled()
+
+	// Keep VPN outbound netdevs isolated from `main` (e.g. if OpenVPN reconnects
+	// and re-adds a connected kernel subnet route, or procmgr respawns one).
+	j.vpnOutboundService.ReconcileEgress()
 
 	if j.sweeper != nil {
 		j.sweeper.Tick()

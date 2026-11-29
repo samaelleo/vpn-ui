@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/mhsanaei/3x-ui/v2/database"
 	"github.com/mhsanaei/3x-ui/v2/logger"
 	"github.com/mhsanaei/3x-ui/v2/xray"
 
@@ -734,7 +735,15 @@ func vpnOutBindEgress(iface string) error {
 	if err != nil {
 		return fmt.Errorf("cannot find the interface %q the client just brought up: %w", iface, err)
 	}
-	table := vpnOutRouteTableBase + link.Attrs().Index
+	linkIndex := link.Attrs().Index
+	table := vpnOutRouteTableBase + linkIndex
+
+	// Daemons such as OpenVPN and PPP install their IPv4/IPv6 address inside the child
+	// process without IFA_F_NOPREFIXROUTE, so Linux inserts a `proto kernel` prefix/peer
+	// route into `main` even when --route-nopull / --route-noexec / nodefaultroute are
+	// active. Strip those routes from `main` so a remote subnet (e.g. 10.3.0.0/24 pushed
+	// to ovpnc-*) can never collide with a local server inbound sharing that prefix.
+	vpnOutStripMainKernelRoutes(linkIndex, iface)
 
 	// Reverse-path filtering has to be relaxed for the tunnel. A reply arriving here is
 	// validated against a route that lives in the private table above, which the
@@ -858,6 +867,172 @@ var vpnOutFlushTable = func(table int) {
 	}
 }
 
+var (
+	vpnOutListMainRoutes = func(linkIndex int) ([]netlink.Route, error) {
+		var out []netlink.Route
+		var firstErr error
+		for _, family := range []int{netlink.FAMILY_V4, netlink.FAMILY_V6} {
+			routes, err := netlink.RouteListFiltered(family, &netlink.Route{
+				Table:     unix.RT_TABLE_MAIN,
+				LinkIndex: linkIndex,
+			}, netlink.RT_FILTER_TABLE|netlink.RT_FILTER_OIF)
+			if err != nil {
+				if firstErr == nil {
+					firstErr = err
+				}
+				continue
+			}
+			out = append(out, routes...)
+		}
+		if len(out) > 0 {
+			return out, nil
+		}
+		return nil, firstErr
+	}
+
+	vpnOutDelRoute = func(r *netlink.Route) error { return netlink.RouteDel(r) }
+
+	vpnOutUpLinkIndex = func(iface string) (int, bool) {
+		link, err := netlink.LinkByName(iface)
+		if err != nil || link.Attrs().Flags&net.FlagUp == 0 {
+			return 0, false
+		}
+		return link.Attrs().Index, true
+	}
+
+	vpnOutTableHasDeviceDefault = func(table, linkIndex int) bool {
+		routes, err := netlink.RouteListFiltered(netlink.FAMILY_V4, &netlink.Route{
+			Table:     table,
+			LinkIndex: linkIndex,
+		}, netlink.RT_FILTER_TABLE|netlink.RT_FILTER_OIF)
+		if err != nil {
+			return false
+		}
+		for _, r := range routes {
+			if r.Type != unix.RTN_BLACKHOLE && (r.Dst == nil || r.Dst.IP.Equal(net.IPv4zero)) {
+				return true
+			}
+		}
+		return false
+	}
+
+	vpnOutRebindEgress = vpnOutBindEgress
+
+	vpnOutReconcileViaAndIcmp = func(all []VpnOutboundConfig) {
+		vpnOutApplyVia(all, vpnOutApplyCarriers(all, (&SshOutboundService{}).List()))
+		syncVpnIcmpNft()
+	}
+)
+
+// vpnOutIsStaleMainKernelRoute reports whether r is a kernel auto-created connected or
+// peer route on linkIndex inside the main routing table.
+func vpnOutIsStaleMainKernelRoute(r netlink.Route, linkIndex int) bool {
+	if linkIndex <= 0 || r.LinkIndex != linkIndex || r.Table != unix.RT_TABLE_MAIN {
+		return false
+	}
+	if r.Protocol != unix.RTPROT_KERNEL {
+		return false
+	}
+	if r.Dst == nil || r.Dst.IP == nil {
+		return false
+	}
+	if r.Dst.IP.IsLinkLocalUnicast() || r.Dst.IP.IsMulticast() {
+		return false
+	}
+	return true
+}
+
+// vpnOutStripMainKernelRoutes removes kernel-inserted connected/prefix routes belonging
+// to a VPN outbound device from `main` so client outbound addresses never override local
+// server inbounds or host routes. Returns how many routes were removed.
+func vpnOutStripMainKernelRoutes(linkIndex int, iface string) int {
+	routes, err := vpnOutListMainRoutes(linkIndex)
+	if err != nil {
+		if len(routes) == 0 {
+			return 0
+		}
+	}
+	stripped := 0
+	for i := range routes {
+		if !vpnOutIsStaleMainKernelRoute(routes[i], linkIndex) {
+			continue
+		}
+		r := routes[i]
+		if err := vpnOutDelRoute(&r); err != nil {
+			logger.Warning("vpn outbound: could not remove kernel route",
+				r.Dst, "on", iface, "from main table:", err)
+			continue
+		}
+		stripped++
+		logger.Infof("vpn outbound: removed main-table kernel route %s on %s (isolated to table %d)",
+			r.Dst, iface, vpnOutRouteTableBase+linkIndex)
+	}
+	return stripped
+}
+
+func vpnOutHasOifRule(rules []vpnOutRule, iface string, table int) bool {
+	for _, r := range rules {
+		if r.OifName == iface && r.Table == table {
+			return true
+		}
+	}
+	return false
+}
+
+// ReconcileEgress keeps active VPN outbound interfaces isolated from the main
+// routing table and restores their private egress tables if a supervised daemon
+// (such as OpenVPN or PPP) reconnects or restarts with a new interface index or
+// re-inserts a connected kernel route into `main`.
+func (s *VpnOutboundService) ReconcileEgress() {
+	if database.GetDB() == nil {
+		return
+	}
+	if !vpnOutCfgMu.TryLock() {
+		return
+	}
+	defer vpnOutCfgMu.Unlock()
+
+	all := s.load()
+	if len(all) == 0 {
+		return
+	}
+	reconcileVpnOutEgress(all)
+}
+
+func reconcileVpnOutEgress(all []VpnOutboundConfig) {
+	rules, _, err := vpnOutListRules()
+	rulesKnown := err == nil
+
+	rebound := false
+	for _, cfg := range all {
+		iface := strings.TrimSpace(cfg.Iface)
+		if !cfg.Enable || iface == "" {
+			continue
+		}
+		linkIndex, up := vpnOutUpLinkIndex(iface)
+		if !up {
+			continue
+		}
+		vpnOutStripMainKernelRoutes(linkIndex, iface)
+
+		wantTable := vpnOutRouteTableBase + linkIndex
+		needsBind := !vpnOutTableHasDeviceDefault(wantTable, linkIndex)
+		if rulesKnown && !vpnOutHasOifRule(rules, iface, wantTable) {
+			needsBind = true
+		}
+		if needsBind {
+			if err := vpnOutRebindEgress(iface); err != nil {
+				logger.Warning("vpn outbound: could not rebind egress for", iface+":", err)
+				continue
+			}
+			rebound = true
+		}
+	}
+	if rebound {
+		vpnOutReconcileViaAndIcmp(all)
+	}
+}
+
 // vpnOutUnbindEgress removes what vpnOutBindEgress installed. Best effort and quiet
 // about a missing rule: the common path here is a teardown of something already half
 // gone, and the kernel drops a device's routes with the device.
@@ -971,6 +1146,9 @@ func vpnOutRelaxHostRPFilter() {
 }
 
 func (s *VpnOutboundService) load() []VpnOutboundConfig {
+	if database.GetDB() == nil {
+		return nil
+	}
 	var settingService SettingService
 	raw, err := settingService.getString(vpnOutboundsSettingKey)
 	if err != nil || strings.TrimSpace(raw) == "" {

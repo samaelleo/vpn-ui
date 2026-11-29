@@ -13,6 +13,7 @@ import (
 
 	"github.com/goccy/go-json"
 	"github.com/vishvananda/netlink"
+	"golang.org/x/sys/unix"
 )
 
 // Carrying a tunnel through an XRAY OUTBOUND, rather than only through another
@@ -483,7 +484,9 @@ func vpnOutEnsureCarrierDev(c vpnOutCarrier) error {
 		}
 		// Replace rather than add: a slot that moved (a collision resolved differently
 		// after another carrier was added) would otherwise leave the old address on
-		// the device beside the new one.
+		// the device beside the new one. IFA_F_NOPREFIXROUTE keeps the carrier /30
+		// out of `main`.
+		addr.Flags |= unix.IFA_F_NOPREFIXROUTE
 		if err := netlink.AddrReplace(link, addr); err != nil {
 			return fmt.Errorf("cannot address the carrier device %q for %s: %w", c.Iface, c.Tag, err)
 		}

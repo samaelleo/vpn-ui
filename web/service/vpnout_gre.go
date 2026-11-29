@@ -584,7 +584,10 @@ func greOutSetAddr(name string, ip net.IP, prefix int) error {
 	if err != nil {
 		return err
 	}
-	want := &netlink.Addr{IPNet: &net.IPNet{IP: ip, Mask: net.CIDRMask(prefix, 32)}}
+	want := &netlink.Addr{
+		IPNet: &net.IPNet{IP: ip, Mask: net.CIDRMask(prefix, 32)},
+		Flags: unix.IFA_F_NOPREFIXROUTE,
+	}
 	have, err := netlink.AddrList(link, unix.AF_INET)
 	if err != nil {
 		return err
