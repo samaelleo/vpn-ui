@@ -1112,6 +1112,8 @@
 "allCities" = "All Cities"
 "privateKey" = "Private Key"
 "load" = "Load"
+"vpnOutDuplicateIpInbound" = "Duplicate tunnel IP {{ .ip }}: already used by panel inbound \"{{ .name }}\" ({{ .proto }}). Choose a different IP."
+"vpnOutDuplicateIpOutbound" = "Duplicate tunnel IP {{ .ip }}: already used by outbound \"{{ .name }}\" ({{ .proto }}). Choose a different IP."
 
 [pages.xray.balancer]
 "addBalancer" = "Add Balancer"

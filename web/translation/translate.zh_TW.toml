@@ -851,6 +851,8 @@
 "allCities" = "所有城市"
 "privateKey" = "私密金鑰"
 "load" = "負載"
+"vpnOutDuplicateIpInbound" = "隧道 IP {{ .ip }} 重複：已被入站 \"{{ .name }}\" ({{ .proto }}) 使用。"
+"vpnOutDuplicateIpOutbound" = "隧道 IP {{ .ip }} 重複：已被出站 \"{{ .name }}\" ({{ .proto }}) 使用。"
 
 [pages.xray.balancer]
 "addBalancer" = "新增負載均衡"

@@ -852,6 +852,8 @@
 "allCities" = "كل المدن"
 "privateKey" = "المفتاح الخاص"
 "load" = "الحمل"
+"vpnOutDuplicateIpInbound" = "عنوان IP للنفق {{ .ip }} مكرر ومستخدم بالفعل في الوارد \"{{ .name }}\" ({{ .proto }})."
+"vpnOutDuplicateIpOutbound" = "عنوان IP للنفق {{ .ip }} مكرر ومستخدم بالفعل في الصادر \"{{ .name }}\" ({{ .proto }})."
 
 [pages.xray.balancer]
 "addBalancer" = "أضف موازن تحميل"

@@ -852,6 +852,8 @@
 "allCities" = "Все города"
 "privateKey" = "Приватный ключ"
 "load" = "Нагрузка"
+"vpnOutDuplicateIpInbound" = "IP-адрес туннеля {{ .ip }} дублируется: уже используется входящим \"{{ .name }}\" ({{ .proto }})."
+"vpnOutDuplicateIpOutbound" = "IP-адрес туннеля {{ .ip }} дублируется: уже используется исходящим \"{{ .name }}\" ({{ .proto }})."
 
 [pages.xray.balancer]
 "addBalancer" = "Создать балансировщик"

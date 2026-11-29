@@ -851,6 +851,8 @@
 "city" = "شهر"
 "allCities" = "همه شهرها"
 "load" = "فشار سرور"
+"vpnOutDuplicateIpInbound" = "آی‌پی تونل {{ .ip }} تکراری است و قبلاً در اینباند پنل «{{ .name }}» ({{ .proto }}) استفاده شده است."
+"vpnOutDuplicateIpOutbound" = "آی‌پی تونل {{ .ip }} تکراری است و قبلاً در اوتباند «{{ .name }}» ({{ .proto }}) ثبت شده است."
 
 [pages.xray.balancer]
 "addBalancer" = "افزودن بالانسر"

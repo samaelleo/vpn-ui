@@ -2,6 +2,8 @@ package controller
 
 import (
 	"encoding/json"
+	"errors"
+	"net/http"
 	"strconv"
 	"strings"
 
@@ -305,6 +307,10 @@ func (a *XraySettingController) vpnoutbound(c *gin.Context) {
 		// send (it is served a masked list) under the same lock it writes with.
 		saved, err := a.VpnOutboundService.Save(cfg)
 		if err != nil {
+			if msg, ok := localizeVpnOutboundErr(c, err); ok {
+				pureJsonMsg(c, http.StatusOK, false, msg)
+				return
+			}
 			jsonMsg(c, I18nWeb(c, "pages.settings.toasts.modifySettings"), err)
 			return
 		}
@@ -320,6 +326,32 @@ func (a *XraySettingController) vpnoutbound(c *gin.Context) {
 	default:
 		jsonObj(c, a.VpnOutboundService.List(), nil)
 	}
+}
+
+func localizeVpnOutboundErr(c *gin.Context, err error) (string, bool) {
+	var dupErr *service.VpnOutDuplicateIPError
+	if !errors.As(err, &dupErr) {
+		return "", false
+	}
+	if c == nil {
+		return dupErr.Error(), true
+	}
+	if _, hasI18n := c.Get("I18n"); !hasI18n {
+		return dupErr.Error(), true
+	}
+	key := "pages.xray.outbound.vpnOutDuplicateIpInbound"
+	if dupErr.SourceKind == "outbound" {
+		key = "pages.xray.outbound.vpnOutDuplicateIpOutbound"
+	}
+	msg := I18nWeb(c, key,
+		"ip=="+dupErr.IP,
+		"name=="+dupErr.SourceName,
+		"proto=="+dupErr.SourceProto,
+	)
+	if msg == "" || msg == key {
+		return dupErr.Error(), true
+	}
+	return msg, true
 }
 
 // nord handles NordVPN-related operations based on the action parameter.

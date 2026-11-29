@@ -851,6 +851,8 @@
 "allCities" = "Tüm Şehirler"
 "privateKey" = "Özel Anahtar"
 "load" = "Yük"
+"vpnOutDuplicateIpInbound" = "Tünel IP {{ .ip }} yineleniyor: \"{{ .name }}\" ({{ .proto }}) gelen bağlantısı tarafından zaten kullanılıyor."
+"vpnOutDuplicateIpOutbound" = "Tünel IP {{ .ip }} yineleniyor: \"{{ .name }}\" ({{ .proto }}) giden bağlantısı tarafından zaten kullanılıyor."
 
 [pages.xray.balancer]
 "addBalancer" = "Dengeleyici Ekle"

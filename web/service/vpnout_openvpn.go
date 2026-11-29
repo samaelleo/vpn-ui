@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"net"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -155,6 +156,29 @@ type ovpnOutSettings struct {
 type ovpnOutDriver struct{}
 
 func init() { RegisterVpnOutDriver(VpnOutOpenVPN, ovpnOutDriver{}) }
+
+// LocalAddrs extracts any static `ifconfig` / `ifconfig-ipv6` local tunnel address
+// configured in Profile or Extra so duplicate IPs are rejected before dialing.
+func (ovpnOutDriver) LocalAddrs(cfg VpnOutboundConfig) []netip.Addr {
+	st, err := ovpnOutParse(cfg)
+	if err != nil {
+		return nil
+	}
+	var out []netip.Addr
+	for _, blob := range []string{st.Profile, st.Extra} {
+		if strings.TrimSpace(blob) == "" {
+			continue
+		}
+		for _, d := range ovpnOutDirectives(blob) {
+			if (d.name == "ifconfig" || d.name == "ifconfig-ipv6") && len(d.args) > 0 {
+				if addr, ok := vpnOutParseHostAddr(d.args[0]); ok {
+					out = append(out, addr)
+				}
+			}
+		}
+	}
+	return out
+}
 
 // SecretKeys names every settings key that must never reach the browser.
 //

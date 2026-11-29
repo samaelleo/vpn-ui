@@ -851,6 +851,8 @@
 "allCities" = "Semua Kota"
 "privateKey" = "Kunci Privat"
 "load" = "Beban"
+"vpnOutDuplicateIpInbound" = "IP terowongan {{ .ip }} duplikat: sudah digunakan oleh inbound \"{{ .name }}\" ({{ .proto }})."
+"vpnOutDuplicateIpOutbound" = "IP terowongan {{ .ip }} duplikat: sudah digunakan oleh outbound \"{{ .name }}\" ({{ .proto }})."
 
 [pages.xray.balancer]
 "addBalancer" = "Tambahkan Penyeimbang"

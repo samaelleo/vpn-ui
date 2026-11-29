@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"net"
+	"net/netip"
 	"os"
 	"os/exec"
 	"strings"
@@ -434,6 +435,22 @@ func greOutLocal(st *greOutSettings) (net.IP, error) {
 		return ip, nil
 	}
 	return nil, fmt.Errorf("cannot work out this host's own address; set the local address explicitly")
+}
+
+// LocalAddrs returns the tunnel host IP configured in Address for duplicate checks.
+func (greOutDriver) LocalAddrs(cfg VpnOutboundConfig) []netip.Addr {
+	st, err := greOutParse(cfg)
+	if err != nil {
+		return nil
+	}
+	ip, _, err := greOutInner(st.Address)
+	if err != nil || ip == nil {
+		return nil
+	}
+	if addr, ok := netip.AddrFromSlice(ip); ok {
+		return []netip.Addr{addr.Unmap()}
+	}
+	return nil
 }
 
 // Validate refuses a config while the modal is still open, so a tunnel that could never work

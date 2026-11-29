@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"strings"
 	"sync"
 	"time"
@@ -185,6 +186,15 @@ func (d *awgOutDriver) ServerHost(cfg VpnOutboundConfig) (string, error) {
 		return "", err
 	}
 	return st.Endpoint, nil
+}
+
+// LocalAddrs returns the tunnel host IP(s) configured in Address for duplicate checks.
+func (d *awgOutDriver) LocalAddrs(cfg VpnOutboundConfig) []netip.Addr {
+	st, err := d.settings(cfg)
+	if err != nil {
+		return nil
+	}
+	return vpnOutAddrsFromSpec(st.Address)
 }
 
 // Validate rejects a config before anything is brought up. The kernel module's own

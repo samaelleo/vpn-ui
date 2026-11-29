@@ -480,6 +480,15 @@ func (s *VpnOutboundService) Save(cfg VpnOutboundConfig) (VpnOutboundConfig, err
 		return cfg, err
 	}
 
+	// Pre-check static/configured tunnel IPs before raising any netdev so a duplicate IP
+	// with a panel inbound or another active outbound fails immediately without dial churn.
+	_, existed := findVpnTunnel(all, cfg.Tag)
+	if cfg.Enable || !existed {
+		if err := vpnOutCheckDuplicateIP(vpnOutDriverLocalAddrs(drv, cfg), cfg.Tag, all); err != nil {
+			return cfg, err
+		}
+	}
+
 	out := make([]VpnOutboundConfig, 0, len(all)+1)
 	for _, c := range all {
 		if c.Tag == cfg.Tag {
@@ -507,6 +516,14 @@ func (s *VpnOutboundService) Save(cfg VpnOutboundConfig) (VpnOutboundConfig, err
 		copy(pending, out)
 		iface, err := s.bringUp(cfg, append(pending, cfg))
 		if err != nil {
+			return cfg, err
+		}
+		// Dynamic protocols (OpenVPN, OpenConnect, PPP, IKEv2 without localAddr) only learn
+		// their tunnel IP after negotiating with the remote server; reject and tear down
+		// cleanly if the assigned IP collides with any panel inbound or another outbound.
+		if err := vpnOutCheckDuplicateIP(vpnOutIfaceLocalAddrs(iface), cfg.Tag, all); err != nil {
+			vpnOutUnbindEgress(iface)
+			_ = drv.Down(cfg)
 			return cfg, err
 		}
 		cfg.Iface = iface

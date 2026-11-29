@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -12,10 +13,14 @@ import (
 
 	"github.com/mhsanaei/3x-ui/v2/database"
 	"github.com/mhsanaei/3x-ui/v2/logger"
+	"github.com/mhsanaei/3x-ui/v2/web/locale"
 	"github.com/mhsanaei/3x-ui/v2/web/service"
 
 	"github.com/gin-gonic/gin"
+	"github.com/nicksnyder/go-i18n/v2/i18n"
 	"github.com/op/go-logging"
+	"github.com/pelletier/go-toml/v2"
+	"golang.org/x/text/language"
 )
 
 // probeVpnOutDriver stands in for a real protocol driver. It records the config it
@@ -385,4 +390,94 @@ func urlEncode(s string) string {
 		b.WriteByte(hex[c&0x0f])
 	}
 	return b.String()
+}
+
+func TestLocalizeVpnOutboundErr(t *testing.T) {
+	bundle := i18n.NewBundle(language.MustParse("en-US"))
+	bundle.RegisterUnmarshalFunc("toml", toml.Unmarshal)
+	for _, fname := range []string{"translate.en_US.toml", "translate.fa_IR.toml"} {
+		data, err := os.ReadFile(filepath.Join("..", "translation", fname))
+		if err != nil {
+			t.Fatalf("read %s: %v", fname, err)
+		}
+		if _, err := bundle.ParseMessageFileBytes(data, "translation/"+fname); err != nil {
+			t.Fatalf("parse %s: %v", fname, err)
+		}
+	}
+
+	makeI18nCtx := func(tag string) *gin.Context {
+		loc := i18n.NewLocalizer(bundle, tag)
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Set("I18n", func(_ locale.I18nType, key string, params ...string) string {
+			tplData := map[string]any{}
+			for _, p := range params {
+				if k, v, ok := strings.Cut(p, "=="); ok {
+					tplData[k] = v
+				}
+			}
+			msg, err := loc.Localize(&i18n.LocalizeConfig{
+				MessageID:    key,
+				TemplateData: tplData,
+			})
+			if err != nil {
+				return key
+			}
+			return msg
+		})
+		return c
+	}
+
+	t.Run("renders Persian message for inbound duplicate IP", func(t *testing.T) {
+		err := &service.VpnOutDuplicateIPError{
+			IP:          "10.7.0.2",
+			SourceKind:  "inbound",
+			SourceName:  "wg-de",
+			SourceProto: "wg-c",
+		}
+		msg, ok := localizeVpnOutboundErr(makeI18nCtx("fa-IR"), err)
+		if !ok {
+			t.Fatal("expected duplicate error to match")
+		}
+		for _, want := range []string{"10.7.0.2", "wg-de", "wg-c", "تکراری", "اینباند"} {
+			if !strings.Contains(msg, want) {
+				t.Errorf("fa_IR message %q missing %q", msg, want)
+			}
+		}
+	})
+
+	t.Run("renders English message for outbound duplicate IP", func(t *testing.T) {
+		err := &service.VpnOutDuplicateIPError{
+			IP:          "10.3.0.10",
+			SourceKind:  "outbound",
+			SourceName:  "ov",
+			SourceProto: "openvpn",
+		}
+		msg, ok := localizeVpnOutboundErr(makeI18nCtx("en-US"), err)
+		if !ok {
+			t.Fatal("expected duplicate error to match")
+		}
+		for _, want := range []string{"10.3.0.10", "ov", "openvpn", "Duplicate"} {
+			if !strings.Contains(msg, want) {
+				t.Errorf("en_US message %q missing %q", msg, want)
+			}
+		}
+	})
+
+	t.Run("falls back cleanly without I18n context and ignores unrelated errors", func(t *testing.T) {
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		msg, ok := localizeVpnOutboundErr(c, &service.VpnOutDuplicateIPError{
+			IP:          "10.3.0.1",
+			SourceKind:  "inbound",
+			SourceName:  "Ovpn",
+			SourceProto: "openvpn",
+		})
+		if !ok || !strings.Contains(msg, "10.3.0.1") {
+			t.Fatalf("fallback returned ok=%v msg=%q", ok, msg)
+		}
+		if _, ok := localizeVpnOutboundErr(c, errors.New("other")); ok {
+			t.Fatal("unrelated error must not match")
+		}
+	})
 }

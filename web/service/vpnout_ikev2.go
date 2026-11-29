@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"net"
+	"net/netip"
 	"os"
 	"os/exec"
 	"regexp"
@@ -185,6 +186,18 @@ func (d *ikev2OutDriver) ServerHost(cfg VpnOutboundConfig) (string, error) {
 // with a sentence rather than as a tunnel that reports up and moves nothing.
 func (d *ikev2OutDriver) CarriableOverProxy(cfg VpnOutboundConfig) (bool, string) {
 	return true, ""
+}
+
+// LocalAddrs returns the pinned LocalAddr when set explicitly in settings.
+func (d *ikev2OutDriver) LocalAddrs(cfg VpnOutboundConfig) []netip.Addr {
+	s, err := d.parse(cfg)
+	if err != nil || s.LocalAddr == "" {
+		return nil
+	}
+	if addr, ok := vpnOutParseHostAddr(s.LocalAddr); ok {
+		return []netip.Addr{addr}
+	}
+	return nil
 }
 
 // Validate refuses a config that cannot authenticate, before anything is brought up.

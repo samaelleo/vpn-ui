@@ -852,6 +852,8 @@
 "allCities" = "Todas las ciudades"
 "privateKey" = "Clave privada"
 "load" = "Carga"
+"vpnOutDuplicateIpInbound" = "La IP del túnel {{ .ip }} está duplicada: ya la usa la entrada \"{{ .name }}\" ({{ .proto }})."
+"vpnOutDuplicateIpOutbound" = "La IP del túnel {{ .ip }} está duplicada: ya la usa la salida \"{{ .name }}\" ({{ .proto }})."
 
 [pages.xray.balancer]
 "addBalancer" = "Agregar equilibrador"

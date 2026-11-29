@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"net"
+	"net/netip"
 	"strconv"
 	"strings"
 	"sync"
@@ -185,6 +186,15 @@ func (d *wgOutDriver) ServerHost(cfg VpnOutboundConfig) (string, error) {
 		return "", err
 	}
 	return st.Endpoint, nil
+}
+
+// LocalAddrs returns the tunnel host IP(s) configured in Address for duplicate checks.
+func (d *wgOutDriver) LocalAddrs(cfg VpnOutboundConfig) []netip.Addr {
+	st, err := d.settings(cfg)
+	if err != nil {
+		return nil
+	}
+	return vpnOutAddrsFromSpec(st.Address)
 }
 
 // Validate rejects a config before anything is brought up. Key material and the
@@ -567,6 +577,23 @@ func vpnOutParseAddrs(spec string) ([]*netlink.Addr, error) {
 		return nil, errors.New("address is required (the tunnel address the remote server assigned)")
 	}
 	return out, nil
+}
+
+// vpnOutAddrsFromSpec parses comma-separated WireGuard/AWG Address values into host IPs.
+func vpnOutAddrsFromSpec(spec string) []netip.Addr {
+	parsed, err := vpnOutParseAddrs(spec)
+	if err != nil {
+		return nil
+	}
+	out := make([]netip.Addr, 0, len(parsed))
+	for _, a := range parsed {
+		if a != nil && a.IP != nil {
+			if ip, ok := netip.AddrFromSlice(a.IP); ok {
+				out = append(out, ip.Unmap())
+			}
+		}
+	}
+	return out
 }
 
 // vpnOutHasV6 reports whether any assigned tunnel address is IPv6.

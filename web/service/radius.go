@@ -1734,93 +1734,30 @@ func BuildVpnEmailToIPMap() map[string][]string {
 		return result
 	}
 
-	type clientEntry struct {
-		ID    string `json:"id"`
-		Email string `json:"email"`
-		Slot  *int   `json:"slot"` // address-pool slot; nil = fall back to list index
+	var inbounds []*model.Inbound
+	db.Where("protocol IN ? AND enable = ?",
+		[]string{"l2tp", "pptp", "openvpn", "openconnect", "sstp", "ikev2", "wg-c", "awg", "gre"}, true).
+		Find(&inbounds)
+
+	for _, inbound := range inbounds {
+		appendInboundClientAddrs(inbound, func(email, addr string) {
+			result[email] = append(result[email], addr)
+		})
 	}
+	return result
+}
 
-	// --- L2TP / PPTP / OpenConnect / SSTP: single-network block, one IP (or K device
-	// IPs) per account. OpenConnect shares this model (contiguous 10.4 block, no
-	// mirror); SSTP is PPP-family (10.5, arbitrary /24 list like pptp). Their
-	// per-index/per-block IPs come out of computeVpnClientIP/vpnAccountDeviceIPs keyed
-	// on protocolBase(protocol), identical to the ppp path. ---
-	var pppInbounds []*model.Inbound
-	db.Where("protocol IN ? AND enable = ?", []string{"l2tp", "pptp", "openconnect", "sstp", "ikev2", "wg-c", "awg", "gre"}, true).Find(&pppInbounds)
-
-	type pppSettingsJSON struct {
-		IpRanges  []string      `json:"ipRanges"`
-		IpRange   string        `json:"ipRange"`
-		UserLimit *int          `json:"userLimit"` // nil = absent (legacy => 1); 0 = no limit
-		AuthMode  string        `json:"authMode"`  // ikev2 only: psk/eap-tls = one local-auth account
-		Clients   []clientEntry `json:"clients"`
+// appendInboundClientAddrs derives every client tunnel IP or CIDR block owned by
+// one VPN inbound's accounts and passes each `(email, addr)` pair to add.
+// Shared by BuildVpnEmailToIPMap (routing rules) and outbound duplicate-IP validation.
+func appendInboundClientAddrs(inbound *model.Inbound, add func(email, addr string)) {
+	if inbound == nil {
+		return
 	}
-
-	for _, inbound := range pppInbounds {
-		var settings pppSettingsJSON
-		if err := json.Unmarshal([]byte(inbound.Settings), &settings); err != nil {
-			continue
-		}
-		ranges := settings.IpRanges
-		if len(ranges) == 0 && settings.IpRange != "" {
-			ranges = []string{settings.IpRange}
-		}
-		k := effectiveUserLimit(settings.UserLimit)
-		// K>=2: each account maps to its K device IPs, so one source rule (an
-		// explicit IP list) covers every device. K==1 keeps the legacy single IP.
-		subnets := pppSubnetsOrDefault(ranges, string(inbound.Protocol), inbound.Id)
-		for i, client := range settings.Clients {
-			if client.Email == "" {
-				continue
-			}
-			slot := slotOr(client.Slot, i) // stored slot, not list position
-			// ikev2 psk / eap-tls: one local-auth account whose devices lease from a
-			// whole-block charon pool. Map it to the entire block CIDR so any pool
-			// address routes through Xray instead of hitting the vpnAddrSpace
-			// blackhole; the reconcile sweep enforces the real device count.
-			if string(inbound.Protocol) == "ikev2" && (settings.AuthMode == "psk" || settings.AuthMode == "eap-tls") {
-				if bn, prefix := vpnBlock(ranges, protocolBase("ikev2"), inbound.Id); bn != nil {
-					result[client.Email] = append(result[client.Email], fmt.Sprintf("%s/%d", bn.String(), prefix))
-				}
-				continue
-			}
-			// WireGuard (C) gateway model: the account owns ONE aligned block (a /29-style
-			// CIDR); route its whole CIDR (matches wgcAccountBlock) so every IP the router
-			// hands out behind the single link flows through Xray.
-			if string(inbound.Protocol) == "wg-c" || string(inbound.Protocol) == "awg" || string(inbound.Protocol) == "gre" {
-				// WireGuard (C) / AmneziaWG size the account block with gateway semantics
-				// (User Limit 0 = the full 64-device /26), which differs from the shared k above.
-				wk := wgcEffectiveK(settings.UserLimit)
-				if wk <= 1 {
-					if ip := computeVpnClientIP(ranges, inbound.Id, slot, string(inbound.Protocol)); ip != nil {
-						result[client.Email] = append(result[client.Email], ip.String()+"/32")
-					}
-				} else {
-					bs := nextPow2(wk)
-					if subnet, hostBase, ok := vpnAccountBlock(subnets, slot, bs); ok {
-						result[client.Email] = append(result[client.Email], fmt.Sprintf("%s.%d/%d", subnet, hostBase, 32-log2i(bs)))
-					}
-				}
-				continue
-			}
-			if k <= 1 {
-				if ip := computeVpnClientIP(ranges, inbound.Id, slot, string(inbound.Protocol)); ip != nil {
-					result[client.Email] = append(result[client.Email], ip.String())
-				}
-			} else {
-				result[client.Email] = append(result[client.Email], vpnAccountDeviceIPs(subnets, slot, k)...)
-			}
-		}
-	}
-
-	// --- OpenVPN: one deterministic CCD IP per enabled transport block ---
-	var ovpnInbounds []*model.Inbound
-	db.Where("protocol = ? AND enable = ?", "openvpn", true).Find(&ovpnInbounds)
-
-	for _, inbound := range ovpnInbounds {
+	if inbound.Protocol == model.OPENVPN {
 		var settings openvpnSettings
 		if err := json.Unmarshal([]byte(inbound.Settings), &settings); err != nil {
-			continue
+			return
 		}
 		udpOn := settings.udpEnabled()
 		tcpOn := settings.tcpEnabled()
@@ -1845,26 +1782,103 @@ func BuildVpnEmailToIPMap() map[string][]string {
 			if k <= 1 {
 				if udpOn {
 					if ip := ovpnBlockClientIP(udpNet, udpPrefix, slot); ip != "" {
-						result[client.Email] = append(result[client.Email], ip)
+						add(client.Email, ip)
 					}
 				}
 				if tcpOn {
 					if ip := ovpnBlockClientIP(tcpNet, tcpPrefix, slot); ip != "" {
-						result[client.Email] = append(result[client.Email], ip)
+						add(client.Email, ip)
 					}
 				}
 				continue
 			}
 			if udpOn {
-				result[client.Email] = append(result[client.Email], vpnAccountDeviceIPs(udpSubnets, slot, k)...)
+				for _, ip := range vpnAccountDeviceIPs(udpSubnets, slot, k) {
+					add(client.Email, ip)
+				}
 			}
 			if tcpOn {
-				result[client.Email] = append(result[client.Email], vpnAccountDeviceIPs(tcpSubnets, slot, k)...)
+				for _, ip := range vpnAccountDeviceIPs(tcpSubnets, slot, k) {
+					add(client.Email, ip)
+				}
+			}
+		}
+		return
+	}
+
+	switch inbound.Protocol {
+	case "l2tp", "pptp", "openconnect", "sstp", "ikev2", "wg-c", "awg", "gre":
+	default:
+		return
+	}
+
+	type clientEntry struct {
+		ID    string `json:"id"`
+		Email string `json:"email"`
+		Slot  *int   `json:"slot"` // address-pool slot; nil = fall back to list index
+	}
+	var settings struct {
+		IpRanges  []string      `json:"ipRanges"`
+		IpRange   string        `json:"ipRange"`
+		UserLimit *int          `json:"userLimit"` // nil = absent (legacy => 1); 0 = no limit
+		AuthMode  string        `json:"authMode"`  // ikev2 only: psk/eap-tls = one local-auth account
+		Clients   []clientEntry `json:"clients"`
+	}
+	if err := json.Unmarshal([]byte(inbound.Settings), &settings); err != nil {
+		return
+	}
+	ranges := settings.IpRanges
+	if len(ranges) == 0 && settings.IpRange != "" {
+		ranges = []string{settings.IpRange}
+	}
+	k := effectiveUserLimit(settings.UserLimit)
+	// K>=2: each account maps to its K device IPs, so one source rule (an
+	// explicit IP list) covers every device. K==1 keeps the legacy single IP.
+	subnets := pppSubnetsOrDefault(ranges, string(inbound.Protocol), inbound.Id)
+	for i, client := range settings.Clients {
+		if client.Email == "" {
+			continue
+		}
+		slot := slotOr(client.Slot, i) // stored slot, not list position
+		// ikev2 psk / eap-tls: one local-auth account whose devices lease from a
+		// whole-block charon pool. Map it to the entire block CIDR so any pool
+		// address routes through Xray instead of hitting the vpnAddrSpace
+		// blackhole; the reconcile sweep enforces the real device count.
+		if string(inbound.Protocol) == "ikev2" && (settings.AuthMode == "psk" || settings.AuthMode == "eap-tls") {
+			if bn, prefix := vpnBlock(ranges, protocolBase("ikev2"), inbound.Id); bn != nil {
+				add(client.Email, fmt.Sprintf("%s/%d", bn.String(), prefix))
+			}
+			continue
+		}
+		// WireGuard (C) gateway model: the account owns ONE aligned block (a /29-style
+		// CIDR); route its whole CIDR (matches wgcAccountBlock) so every IP the router
+		// hands out behind the single link flows through Xray.
+		if string(inbound.Protocol) == "wg-c" || string(inbound.Protocol) == "awg" || string(inbound.Protocol) == "gre" {
+			// WireGuard (C) / AmneziaWG size the account block with gateway semantics
+			// (User Limit 0 = the full 64-device /26), which differs from the shared k above.
+			wk := wgcEffectiveK(settings.UserLimit)
+			if wk <= 1 {
+				if ip := computeVpnClientIP(ranges, inbound.Id, slot, string(inbound.Protocol)); ip != nil {
+					add(client.Email, ip.String()+"/32")
+				}
+			} else {
+				bs := nextPow2(wk)
+				if subnet, hostBase, ok := vpnAccountBlock(subnets, slot, bs); ok {
+					add(client.Email, fmt.Sprintf("%s.%d/%d", subnet, hostBase, 32-log2i(bs)))
+				}
+			}
+			continue
+		}
+		if k <= 1 {
+			if ip := computeVpnClientIP(ranges, inbound.Id, slot, string(inbound.Protocol)); ip != nil {
+				add(client.Email, ip.String())
+			}
+		} else {
+			for _, ip := range vpnAccountDeviceIPs(subnets, slot, k) {
+				add(client.Email, ip)
 			}
 		}
 	}
-
-	return result
 }
 
 // pppSubnetsOrDefault returns the ordered /24 prefixes ("A.B.C") an L2TP/PPTP

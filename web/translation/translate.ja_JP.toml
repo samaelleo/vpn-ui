@@ -851,6 +851,8 @@
 "allCities" = "すべての都市"
 "privateKey" = "秘密鍵"
 "load" = "負荷"
+"vpnOutDuplicateIpInbound" = "トンネルIP {{ .ip }} は重複しています：インバウンド \"{{ .name }}\" ({{ .proto }}) で既に使用されています。"
+"vpnOutDuplicateIpOutbound" = "トンネルIP {{ .ip }} は重複しています：アウトバウンド \"{{ .name }}\" ({{ .proto }}) で既に使用されています。"
 
 [pages.xray.balancer]
 "addBalancer" = "負荷分散追加"

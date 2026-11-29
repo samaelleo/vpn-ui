@@ -852,6 +852,8 @@
 "allCities" = "Tất cả thành phố"
 "privateKey" = "Khóa riêng"
 "load" = "Tải"
+"vpnOutDuplicateIpInbound" = "IP đường hầm {{ .ip }} bị trùng: đã được inbound \"{{ .name }}\" ({{ .proto }}) sử dụng."
+"vpnOutDuplicateIpOutbound" = "IP đường hầm {{ .ip }} bị trùng: đã được outbound \"{{ .name }}\" ({{ .proto }}) sử dụng."
 
 [pages.xray.balancer]
 "addBalancer" = "Thêm cân bằng"
