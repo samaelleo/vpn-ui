@@ -1,0 +1,47 @@
+# Changelog
+
+## v1.9.14 — 2026-11-30
+
+### ✨ New: Smart DNS Gateway (`smartdns`) protocol — built-in core
+A Shecan-style smart DNS that routes selected sites through the server without any VPN client. Runs inside the panel binary (`miekg/dns`), no external daemon.
+
+**DNS engine**
+- Plain DNS over UDP/TCP (default `:53`), DNS-over-TLS (default `:853`) and DNS-over-HTTPS (default `:8053`, RFC 8484 `/dns-query` plus token path `/dns-query/<subId>`).
+- Avoids the `systemd-resolved` conflict: with a wildcard listen address it binds the host's non-loopback IPs instead of `0.0.0.0:53`; an explicit listen IP (e.g. the server's public IP) is honoured. Bind failures are reported in Core logs instead of crashing.
+- DoH can run as plain HTTP on `127.0.0.1` + Docker bridge gateways behind Nginx Proxy Manager, or as direct TLS. Real client IP is taken from `X-Real-IP`/`X-Forwarded-For` only when the peer is a loopback/private proxy.
+- Matched domains answer with the Reply IPv4 (or External Proxy / server IP) and empty `AAAA` (no IPv6 leak); everything else is forwarded to the upstream resolvers with a small in-memory cache. Unregistered IPs get `REFUSED` unless "Public DNS Passthrough" is on.
+- Optional TLS certificate per inbound (path or content, managed SSL certificates, or auto-generated).
+
+**Domain rules**
+- Preset bundles (checkboxes): AI, Dev tools, Streaming, Gaming, Social, All-except-bypass.
+- Custom rules: plain/`*.` suffix, `full:`, `domain:`, `keyword:`, `regexp:`, `geosite:<tag>`, `ext:<file>.dat:<tag>`; separate bypass list (default `ext:geosite_IR.dat:ir`, `*.ir`); panel/DoH domain is bypassed automatically.
+- Editable from Core Settings → Smart DNS → Edit Config (INI with `[settings]`, `[domains]`, `[bypass]`, validated before save).
+
+**Data plane (Xray + nftables)**
+- Paired Xray `dokodemo-door` (TPROXY, HTTP/TLS sniffing) per inbound on port `12300 + id`.
+- nftables `ip vpn prerouting` (priority `-145`, before Docker NAT) TPROXYs only registered client IPs on the configured proxy ports (default TCP 80/443 + UDP 443); other visitors and NPM are untouched.
+- Per-inbound Outbound Tag, Xray routing rules by `user:` translated to the users' registered source IPs, automatic local/panel bypass.
+- Per-user traffic accounting (`smartdns_acct_in/out` counters), quota/expiry enforcement and periodic cleanup.
+
+**Limits & access**
+- Inbound and per-client speed limits (`speedlimits.json`), IP Limit with `reject` / `accept` (evict oldest) strategies, one public IP per active account, IP expiry (`ipTtlHours`), optional auto-register on authenticated DoH.
+- External Proxy support (advertised endpoints and fallback reply IP).
+
+**Subscription page**
+- Smart DNS card: current IP, "Register my current IP", list/remove registered IPs, copyable DNS / DoT / DoH addresses and a DDNS-style auto-update URL.
+- New endpoints: `GET <sub>/:subid/dns/status`, `POST .../dns/register`, `POST .../dns/remove`, `GET|POST .../dns/update`.
+
+**Panel**
+- New inbound form (rail and legacy dialogs), client IP management modal (Clients and Inbounds pages), endpoint column shows DNS/DoT/DoH listeners, account creation/bulk creation and TXT/PDF export support.
+- Core Settings card (status, restart/stop, logs, edit config) and Overview status chip.
+- Admin API: `GET /panel/api/inbounds/smartdns/presets`, `/smartdns/meta`, `/smartdns/:id/ips`, `POST /smartdns/:id/ips/add`, `POST /smartdns/ips/:ipId/del`.
+- Translations added to all 13 languages.
+
+### 🗄 Database
+- New table `dns_client_ips` (auto-migrated).
+
+### 📦 Dependencies
+- `github.com/miekg/dns` and `google.golang.org/protobuf` are now direct dependencies.
+
+### 🧪 Tests
+- New SmartDNS tests (domain matcher, defaults/ports, INI round-trip, live UDP + DoH queries, IP-limit strategies), subscription and contract-test updates.
