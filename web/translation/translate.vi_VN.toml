@@ -90,6 +90,16 @@
 "inactive" = "Không hoạt động"
 "unlimited" = "Không giới hạn"
 "noExpiry" = "Không hết hạn"
+"smartdnsTitle" = "Cổng Smart DNS"
+"smartdnsYourIp" = "IP của bạn"
+"smartdnsRegisteredTag" = "Đã đăng ký"
+"smartdnsNotRegisteredTag" = "Chưa đăng ký"
+"smartdnsRegisterIpBtn" = "Đăng ký IP hiện tại"
+"smartdnsActiveIps" = "IP đang hoạt động"
+"smartdnsAutoUpdateUrl" = "Liên kết tự động cập nhật IP"
+"smartdnsRegisterSuccess" = "Đã đăng ký IP của bạn cho Smart DNS."
+"smartdnsRemoveSuccess" = "Đã xóa IP."
+"smartdnsIpLimitReached" = "Đã đạt giới hạn tối đa số IP đăng ký đồng thời."
 
 [menu]
 "navigation" = "Điều hướng chính"
@@ -266,6 +276,7 @@
 "customGeoErrUpdateAllIncomplete" = "Một hoặc nhiều nguồn geo tùy chỉnh không cập nhật được"
 
 [pages.inbounds]
+"smartdnsIpLimitReached" = "Đã đạt giới hạn IP đồng thời cho khách hàng này."
 "inboundMembership" = "Inbounds"
 "inboundMembershipDesc" = "The inbounds this one account is served on. It keeps the same email, the same traffic allowance and the same expiry on every one of them. Unticking an inbound removes the account from it. The inbound this form was opened from stays ticked."
 "selectAllInbounds" = "Select all"

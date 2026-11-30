@@ -379,6 +379,36 @@ func protocolSettingDefaults(protocol model.Protocol) []settingDefault {
 			def("hostKey", ""),
 		}
 
+	case model.SMARTDNS:
+		// Inbound.SmartDnsSettings. Runs inside the panel binary (miekg/dns for Plain/DoT/DoH
+		// control-plane + Xray dokodemo-door + nftables TPROXY for registered client IPs).
+		return []settingDefault{
+			def("dnsEnable", true),
+			def("dotEnable", true),
+			def("dotPort", 853),
+			def("dohEnable", true),
+			def("dohPort", 8053),
+			def("dohTls", false),
+			def("dohDomain", ""),
+			def("tlsUseFile", true),
+			def("certificateFile", ""),
+			def("keyFile", ""),
+			def("certificate", ""),
+			def("key", ""),
+			def("replyIp", ""),
+			def("upstream", "1.1.1.1:53,8.8.8.8:53"),
+			def("outboundTag", ""),
+			def("presets", []string{"ai"}),
+			def("domains", emptyList()),
+			def("bypassDomains", []string{"ext:geosite_IR.dat:ir", "*.ir"}),
+			def("proxyPorts", []int{80, 443}),
+			def("allowPublicDns", false),
+			def("autoRegisterDoh", true),
+			def("ipTtlHours", 24),
+			def("externalProxy", emptyList()),
+			def("clients", noClients()),
+		}
+
 	case model.ANYTLS:
 		// Inbound.AnytlsSettings
 		return []settingDefault{

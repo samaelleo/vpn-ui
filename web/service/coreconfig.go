@@ -247,6 +247,8 @@ func (s *CoreService) coreConfigTargets(core string) []coreConfigTarget {
 		return s.greConfigTargets()
 	case "mtproto":
 		return s.mtprotoConfigTargets()
+	case "smartdns":
+		return s.smartdnsConfigTargets()
 	case "ipsec":
 		return s.ipsecConfigTargets()
 	}
@@ -579,6 +581,35 @@ func (s *CoreService) ipsecConfigTargets() []coreConfigTarget {
 	}
 }
 
+func (s *CoreService) smartdnsConfigTargets() []coreConfigTarget {
+	inbounds, err := s.smartDnsService.GetSmartDnsInbounds()
+	if err != nil || len(inbounds) == 0 {
+		return nil
+	}
+	var out []coreConfigTarget
+	for _, in := range inbounds {
+		inboundCopy := in
+		out = append(out, coreConfigTarget{
+			Core:      "smartdns",
+			InboundId: inboundCopy.Id,
+			File:      smartDnsConfigFileName(inboundCopy.Id),
+			Label:     "smartdns.conf",
+			Remark:    inboundCopy.Remark,
+			Path:      "/etc/vpn-ui/" + smartDnsConfigFileName(inboundCopy.Id),
+			Format:    "ini",
+			render: func() (string, error) {
+				st, err := s.smartDnsService.parseSettings(inboundCopy)
+				if err != nil {
+					return "", err
+				}
+				return renderSmartDnsConfigFile(inboundCopy, st), nil
+			},
+			validate: validateSmartDnsConfigFile,
+		})
+	}
+	return out
+}
+
 // --------------------------------------------------------------------------- //
 //  Validation
 // --------------------------------------------------------------------------- //
@@ -776,6 +807,8 @@ func (s *CoreService) ApplyCoreConfig(core string) error {
 		genErr = s.greService.GenerateAllConfigs()
 	case "mtproto":
 		genErr = s.mtprotoService.GenerateAllConfigs()
+	case "smartdns":
+		s.xrayService.SetToNeedRestart()
 	case "ipsec":
 		// The shared charon. Restarting ikev2 runs syncCharon, which rewrites
 		// strongswan.conf and reloads every connection on it, l2tp's and gre's too.

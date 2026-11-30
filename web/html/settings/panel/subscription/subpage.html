@@ -271,6 +271,51 @@
                     </a-row>
                     {{ end }}
 
+                    <!-- Smart DNS Gateway: IP registration & DNS/DoT/DoH endpoints -->
+                    <template v-if="smartDns && smartDns.enabled">
+                        <a-divider>{{ i18n "subscription.smartdnsTitle" }}</a-divider>
+                        <div style="margin-bottom: 16px; padding: 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2);">
+                            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+                                <div>
+                                    <span style="font-weight:600;">{{ i18n "subscription.smartdnsYourIp" }}: </span>
+                                    <a-tag color="blue">[[ smartDns.currentIp || '-' ]]</a-tag>
+                                    <a-tag v-if="smartDns.isCurrentRegistered" color="green">{{ i18n "subscription.smartdnsRegisteredTag" }}</a-tag>
+                                    <a-tag v-else color="orange">{{ i18n "subscription.smartdnsNotRegisteredTag" }}</a-tag>
+                                </div>
+                                <a-button type="primary" icon="check-circle" :loading="dnsLoading" :disabled="!smartDns.currentIp" @click="registerCurrentIp">
+                                    {{ i18n "subscription.smartdnsRegisterIpBtn" }}
+                                </a-button>
+                            </div>
+
+                            <div style="margin-bottom:10px; font-size:12px; opacity:0.85;">
+                                {{ i18n "subscription.smartdnsActiveIps" }}:
+                                <b>[[ (smartDns.registeredIps || []).length ]]</b> / <b>[[ smartDns.limitIp > 0 ? smartDns.limitIp : '∞' ]]</b>
+                            </div>
+                            <div v-if="smartDns.registeredIps && smartDns.registeredIps.length > 0" style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px;">
+                                <a-tag v-for="item in smartDns.registeredIps" :key="item.ip" closable @close.prevent="removeRegisteredIp(item.ip)">
+                                    [[ item.ip ]]
+                                </a-tag>
+                            </div>
+
+                            <div v-if="smartDns.plainDns && smartDns.plainDns.length" style="margin-top:8px;">
+                                <div style="font-size:12px; font-weight:600; margin-bottom:4px;">DNS (IPv4)</div>
+                                <div v-for="ep in smartDns.plainDns" :key="'dns-'+ep" @click="copy(ep)" class="subscription-link-box" style="margin-top:0; margin-bottom:6px; padding:10px 12px;">[[ ep ]]</div>
+                            </div>
+                            <div v-if="smartDns.dotEndpoints && smartDns.dotEndpoints.length" style="margin-top:8px;">
+                                <div style="font-size:12px; font-weight:600; margin-bottom:4px;">DoT (DNS-over-TLS)</div>
+                                <div v-for="ep in smartDns.dotEndpoints" :key="'dot-'+ep" @click="copy(ep)" class="subscription-link-box" style="margin-top:0; margin-bottom:6px; padding:10px 12px;">[[ ep ]]</div>
+                            </div>
+                            <div v-if="smartDns.dohUrls && smartDns.dohUrls.length" style="margin-top:8px;">
+                                <div style="font-size:12px; font-weight:600; margin-bottom:4px;">DoH (DNS-over-HTTPS)</div>
+                                <div v-for="ep in smartDns.dohUrls" :key="'doh-'+ep" @click="copy(ep)" class="subscription-link-box" style="margin-top:0; margin-bottom:6px; padding:10px 12px;">[[ ep ]]</div>
+                            </div>
+                            <div v-if="smartDns.autoUpdateUrl" style="margin-top:8px;">
+                                <div style="font-size:12px; font-weight:600; margin-bottom:4px;">{{ i18n "subscription.smartdnsAutoUpdateUrl" }}</div>
+                                <div @click="copy(smartDns.autoUpdateUrl)" class="subscription-link-box" style="margin-top:0; margin-bottom:4px; padding:10px 12px;">[[ smartDns.autoUpdateUrl ]]</div>
+                            </div>
+                        </div>
+                    </template>
+
                     <a-form layout="vertical">
                         <a-form-item>
                             <a-row type="flex" justify="center" :gutter="[8,8]" style="width:100%">
@@ -333,7 +378,13 @@
     data-download="{{ .download }}" data-upload="{{ .upload }}" data-used="{{ .used }}" data-total="{{ .total }}"
     data-remained="{{ .remained }}" data-expire="{{ .expire }}" data-lastonline="{{ .lastOnline }}"
     data-downloadbyte="{{ .downloadByte }}" data-uploadbyte="{{ .uploadByte }}" data-totalbyte="{{ .totalByte }}"
-    data-datepicker="{{ .datepicker }}"></template>
+    data-datepicker="{{ .datepicker }}"
+    data-dns-base-url="{{ .dnsBaseUrl }}"
+    data-msg-dns-ok='{{ i18n "subscription.smartdnsRegisterSuccess" }}'
+    data-msg-dns-removed='{{ i18n "subscription.smartdnsRemoveSuccess" }}'
+    data-msg-dns-limit='{{ i18n "subscription.smartdnsIpLimitReached" }}'
+    data-msg-dns-err='{{ i18n "somethingWentWrong" }}'></template>
+<script id="smartdns-data" type="application/json">{{ .smartDnsJson }}</script>
 <textarea id="subscription-links" style="display:none">{{ range .result }}{{ . }}
 {{ end }}</textarea>
 

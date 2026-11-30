@@ -31,6 +31,7 @@ type XrayTrafficJob struct {
 	greService         service.GreService
 	mtprotoService     service.MtprotoService
 	sshService         service.SshService
+	smartDnsService    service.SmartDnsService
 	vpnOutboundService service.VpnOutboundService
 	nftService         service.NftService
 	radiusService      *service.RadiusService
@@ -157,11 +158,13 @@ func (j *XrayTrafficJob) Run() {
 	// Keep VPN outbound netdevs isolated from `main` (e.g. if OpenVPN reconnects
 	// and re-adds a connected kernel subnet route, or procmgr respawns one).
 	j.vpnOutboundService.ReconcileEgress()
+	j.smartDnsService.EnforceExpiredAndDisabled()
 
 	if j.sweeper != nil {
 		j.sweeper.Tick()
 	}
 
+	sdEmails, sdInbounds := j.smartDnsService.GetActiveSessionsForTraffic()
 	vpnSessions := map[string]map[string]string{
 		"l2tp":        j.radiusService.GetSessions("l2tp"),
 		"pptp":        j.radiusService.GetSessions("pptp"),
@@ -172,6 +175,7 @@ func (j *XrayTrafficJob) Run() {
 		"wg-c":        j.radiusService.GetSessions("wg-c"),
 		"awg":         j.radiusService.GetSessions("awg"),
 		"gre":         j.radiusService.GetSessions("gre"),
+		"smartdns":    sdEmails,
 	}
 	// Which inbound each tunnel address belongs to, so every collected record names
 	// the SOURCE of its bytes. Two things read it: the traffic multiplier, which
@@ -195,6 +199,9 @@ func (j *XrayTrafficJob) Run() {
 			continue
 		}
 		byIP := j.radiusService.GetSessionInbounds(protocol)
+		if protocol == "smartdns" && len(sdInbounds) > 0 {
+			byIP = sdInbounds
+		}
 		if byIP == nil {
 			byIP = map[string]int{}
 		}

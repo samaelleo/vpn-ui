@@ -101,7 +101,7 @@ func TestAcctProtocolsCoverEveryAccountedSlug(t *testing.T) {
 	}
 	// The slugs CollectAndResetTraffic maps back via byProto (see xray_traffic_job.go).
 	for _, slug := range []string{
-		"l2tp", "pptp", "openvpn", "openconnect", "sstp", "ikev2", "wg-c", "awg",
+		"l2tp", "pptp", "openvpn", "openconnect", "sstp", "ikev2", "wg-c", "awg", "smartdns",
 	} {
 		for _, dir := range []string{"in", "out"} {
 			if chain := nftAcctChain(slug, dir); !created[chain] {

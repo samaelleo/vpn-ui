@@ -90,6 +90,16 @@
 "inactive" = "Inactivo"
 "unlimited" = "Ilimitado"
 "noExpiry" = "Sin caducidad"
+"smartdnsTitle" = "Puerta de enlace Smart DNS"
+"smartdnsYourIp" = "Tu IP"
+"smartdnsRegisteredTag" = "Registrada"
+"smartdnsNotRegisteredTag" = "No registrada"
+"smartdnsRegisterIpBtn" = "Registrar mi IP actual"
+"smartdnsActiveIps" = "IPs activas"
+"smartdnsAutoUpdateUrl" = "Enlace de actualización automática de IP"
+"smartdnsRegisterSuccess" = "Tu IP se ha registrado para Smart DNS."
+"smartdnsRemoveSuccess" = "IP eliminada."
+"smartdnsIpLimitReached" = "Se alcanzó el límite máximo de IPs registradas."
 
 [menu]
 "navigation" = "Navegación principal"
@@ -266,6 +276,7 @@
 "customGeoErrUpdateAllIncomplete" = "No se pudieron actualizar una o más fuentes geo personalizadas"
 
 [pages.inbounds]
+"smartdnsIpLimitReached" = "Se alcanzó el límite máximo de IPs simultáneas para este cliente."
 "inboundMembership" = "Inbounds"
 "inboundMembershipDesc" = "The inbounds this one account is served on. It keeps the same email, the same traffic allowance and the same expiry on every one of them. Unticking an inbound removes the account from it. The inbound this form was opened from stays ticked."
 "selectAllInbounds" = "Select all"

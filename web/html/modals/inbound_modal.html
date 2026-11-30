@@ -252,6 +252,50 @@
             inModal: inModal,
             delayedStart: false,
             ikev2CertWarning: "",
+            smartDnsOutbounds: [],
+            smartDnsMetaLoaded: false,
+            smartDnsPresetOptions: [
+                { id: "ai", name: "AI Tools (ChatGPT, Gemini, Claude, Cursor, ...)" },
+                { id: "dev", name: "Developer & Cloud (Docker, Android SDK, JetBrains, Copilot, ...)" },
+                { id: "streaming", name: "Streaming & Media (Spotify, YouTube Music, Netflix, Disney+, Twitch)" },
+                { id: "gaming", name: "Gaming (PlayStation, Xbox, Steam, Epic, Riot, Battle.net)" },
+                { id: "social", name: "Social & Community (Discord, X/Twitter, Reddit, Threads)" },
+                { id: "all", name: "All Traffic Except Bypass (*)" },
+            ],
+            get smartDnsDomainsText() {
+                const list = inModal.inbound && inModal.inbound.settings && inModal.inbound.settings.domains;
+                return Array.isArray(list) ? list.join("\n") : "";
+            },
+            set smartDnsDomainsText(val) {
+                if (!inModal.inbound || !inModal.inbound.settings) return;
+                inModal.inbound.settings.domains = String(val || "")
+                    .split(/[\r\n,]+/)
+                    .map(s => s.trim())
+                    .filter(Boolean);
+            },
+            get smartDnsBypassText() {
+                const list = inModal.inbound && inModal.inbound.settings && inModal.inbound.settings.bypassDomains;
+                return Array.isArray(list) ? list.join("\n") : "";
+            },
+            set smartDnsBypassText(val) {
+                if (!inModal.inbound || !inModal.inbound.settings) return;
+                inModal.inbound.settings.bypassDomains = String(val || "")
+                    .split(/[\r\n,]+/)
+                    .map(s => s.trim())
+                    .filter(Boolean);
+            },
+            get smartDnsProxyPortsText() {
+                const list = inModal.inbound && inModal.inbound.settings && inModal.inbound.settings.proxyPorts;
+                return Array.isArray(list) && list.length ? list.join(", ") : "80, 443";
+            },
+            set smartDnsProxyPortsText(val) {
+                if (!inModal.inbound || !inModal.inbound.settings) return;
+                const ports = String(val || "")
+                    .split(/[\s,]+/)
+                    .map(x => parseInt(x, 10))
+                    .filter(p => Number.isInteger(p) && p >= 1 && p <= 65535);
+                inModal.inbound.settings.proxyPorts = ports.length ? ports : [80, 443];
+            },
             get inbound() {
                 return inModal.inbound;
             },
@@ -480,6 +524,13 @@
                     if (s.tcpEnable) parts.push((s.tcpPort || "?") + " tcp");
                     return parts.length ? parts.join(" + ") : "nothing enabled";
                 }
+                if (ib.protocol === "smartdns") {
+                    const parts = [];
+                    if (s.dnsEnable) parts.push((ib.port || 53) + " dns");
+                    if (s.dotEnable) parts.push((s.dotPort || 853) + " dot");
+                    if (s.dohEnable) parts.push((s.dohPort || 8053) + " doh");
+                    return parts.length ? parts.join(" + ") : "nothing enabled";
+                }
                 return String(ib.port || "");
             },
             // The IP Limit pair is offered only for the Xray-native protocols that have
@@ -488,7 +539,7 @@
             hasNativeIpLimit() {
                 const p = inModal.inbound ? inModal.inbound.protocol : "";
                 return [Protocols.VMESS, Protocols.VLESS, Protocols.TROJAN, Protocols.SHADOWSOCKS,
-                    Protocols.ANYTLS, Protocols.TUIC, Protocols.NAIVE].includes(p);
+                    Protocols.ANYTLS, Protocols.TUIC, Protocols.NAIVE, Protocols.SMARTDNS].includes(p);
             },
             // Every reason the form cannot be submitted, each tagged with the section
             // holding it. This is the ONE place that decides: modalFormValid, the rail
@@ -577,6 +628,17 @@
                     return out;
                 }
 
+                if (ib.protocol === "smartdns") {
+                    const s = ib.settings || {};
+                    if (!s.dnsEnable && !s.dotEnable && !s.dohEnable) {
+                        at("proto", "Settings", "enable at least one DNS listener (Plain DNS, DoT or DoH)");
+                    }
+                    if (s.dnsEnable && !okPort(ib.port)) at("identity", "Identity", "the DNS port must be 1 to 65535");
+                    if (s.dotEnable && !okPort(s.dotPort)) at("proto", "Settings", "the DoT port must be 1 to 65535");
+                    if (s.dohEnable && !okPort(s.dohPort)) at("proto", "Settings", "the DoH port must be 1 to 65535");
+                    return out;
+                }
+
                 if (!okPort(ib.port)) at("identity", "Identity", "the port must be 1 to 65535");
                 return out;
             },
@@ -616,15 +678,23 @@
         },
         watch: {
             "inModal.visible"(v) {
-                if (v) this.$nextTick(() => this.measureSections());
+                if (v) {
+                    this.$nextTick(() => this.measureSections());
+                    if (inModal.inbound && inModal.inbound.protocol === Protocols.SMARTDNS) {
+                        this.loadSmartDnsMeta();
+                    }
+                }
             },
             // A protocol change replaces the whole settings object, so last protocol's
             // measurements are meaningless. Clearing them shows every section for one
             // frame, which is the safe direction: a section that exists and is hidden
             // is a bug, one that is shown and turns out empty is a flicker.
-            "inModal.inbound.protocol"() {
+            "inModal.inbound.protocol"(p) {
                 inModal.counts = {};
                 this.$nextTick(() => this.measureSections());
+                if (p === Protocols.SMARTDNS) {
+                    this.loadSmartDnsMeta();
+                }
             },
             "inModal.inbound.stream.security"(newVal, oldVal) {
                 // Clear flow when security changes from reality/tls to none.
@@ -847,6 +917,9 @@
                     // Non-privileged default so the in-binary SSH server binds without
                     // colliding with the host's own sshd on 22.
                     inModal.inbound.port = 2222;
+                } else if (protocol === 'smartdns') {
+                    inModal.inbound.port = 53;
+                    this.loadSmartDnsMeta();
                 } else if (protocol === 'anytls' || protocol === 'tuic' || protocol === 'naive') {
                     // All three impersonate HTTPS and are only plausible on 443: anytls
                     // and naive are TLS/HTTP over TCP, tuic is QUIC/h3 over UDP, and a
@@ -1208,6 +1281,21 @@
                 // Reuse the panel's own TLS certificate paths (webCertFile/webKeyFile).
                 inModal.inbound.settings.certificateFile = app.defaultCert;
                 inModal.inbound.settings.keyFile = app.defaultKey;
+            },
+            async loadSmartDnsMeta() {
+                if (this.smartDnsMetaLoaded) return;
+                try {
+                    const msg = await HttpUtil.get('/panel/api/inbounds/smartdns/meta');
+                    if (msg && msg.success && msg.obj) {
+                        if (Array.isArray(msg.obj.presets) && msg.obj.presets.length) {
+                            this.smartDnsPresetOptions = msg.obj.presets;
+                        }
+                        if (Array.isArray(msg.obj.outbounds)) {
+                            this.smartDnsOutbounds = msg.obj.outbounds;
+                        }
+                        this.smartDnsMetaLoaded = true;
+                    }
+                } catch (e) { /* keep seeded preset fallback */ }
             },
             generateSstpCert() {
                 // The native Windows SSTP client handles self-signed certs poorly,

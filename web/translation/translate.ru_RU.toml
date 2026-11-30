@@ -90,6 +90,16 @@
 "inactive" = "Неактивна"
 "unlimited" = "Неограниченно"
 "noExpiry" = "Бессрочно"
+"smartdnsTitle" = "Шлюз Smart DNS"
+"smartdnsYourIp" = "Ваш IP"
+"smartdnsRegisteredTag" = "Зарегистрирован"
+"smartdnsNotRegisteredTag" = "Не зарегистрирован"
+"smartdnsRegisterIpBtn" = "Зарегистрировать текущий IP"
+"smartdnsActiveIps" = "Активные IP"
+"smartdnsAutoUpdateUrl" = "Ссылка автообновления IP"
+"smartdnsRegisterSuccess" = "Ваш IP успешно зарегистрирован для Smart DNS."
+"smartdnsRemoveSuccess" = "IP удалён."
+"smartdnsIpLimitReached" = "Достигнут лимит одновременных IP-адресов."
 
 [menu]
 "navigation" = "Основная навигация"
@@ -266,6 +276,7 @@
 "getConfigError" = "Произошла ошибка при получении конфигурационного файла"
 
 [pages.inbounds]
+"smartdnsIpLimitReached" = "Достигнут лимит одновременных IP-адресов для этого клиента."
 "inboundMembership" = "Inbounds"
 "inboundMembershipDesc" = "The inbounds this one account is served on. It keeps the same email, the same traffic allowance and the same expiry on every one of them. Unticking an inbound removes the account from it. The inbound this form was opened from stays ticked."
 "selectAllInbounds" = "Select all"

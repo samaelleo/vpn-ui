@@ -53,9 +53,10 @@ type XrayService struct {
 	wgcService     WgcService
 	awgService     AwgService
 	greService     GreService
-	mtprotoService MtprotoService
-	sshService     SshService
-	xrayAPI        xray.XrayAPI
+	mtprotoService  MtprotoService
+	sshService      SshService
+	smartDnsService SmartDnsService
+	xrayAPI         xray.XrayAPI
 }
 
 // IsXrayRunning checks if the Xray process is currently running.
@@ -242,7 +243,7 @@ func (s *XrayService) GetXrayConfig() (*xray.Config, error) {
 		// Omitting a protocol here is not a no-op: its raw settings would be handed to
 		// Xray as a native inbound, Xray would reject the unknown protocol, and the
 		// WHOLE core would fail to start, taking every other inbound down with it.
-		if inbound.Protocol == "l2tp" || inbound.Protocol == "pptp" || inbound.Protocol == "openvpn" || inbound.Protocol == "openconnect" || inbound.Protocol == "sstp" || inbound.Protocol == "ikev2" || inbound.Protocol == "wg-c" || inbound.Protocol == "awg" || inbound.Protocol == "gre" || inbound.Protocol == "mtproto" || inbound.Protocol == "ssh" {
+		if inbound.Protocol == "l2tp" || inbound.Protocol == "pptp" || inbound.Protocol == "openvpn" || inbound.Protocol == "openconnect" || inbound.Protocol == "sstp" || inbound.Protocol == "ikev2" || inbound.Protocol == "wg-c" || inbound.Protocol == "awg" || inbound.Protocol == "gre" || inbound.Protocol == "mtproto" || inbound.Protocol == "ssh" || inbound.Protocol == "smartdns" {
 			continue
 		}
 		// get settings clients
@@ -495,6 +496,16 @@ func (s *XrayService) GetXrayConfig() (*xray.Config, error) {
 		}
 	}
 
+	// Inject paired dokodemo-door inbounds for SmartDNS Gateway (HTTP/TLS/QUIC TPROXY capture).
+	smartDnsInbounds, _ := s.smartDnsService.GetSmartDnsInbounds()
+	for _, sdInbound := range smartDnsInbounds {
+		if !sdInbound.Enable {
+			continue
+		}
+		dokodemoConfig := s.smartDnsService.GetDokodemoConfig(sdInbound)
+		xrayConfig.InboundConfigs = append(xrayConfig.InboundConfigs, *dokodemoConfig)
+	}
+
 	// Translate email-based routing rules for L2TP/PPTP clients to source-IP rules.
 	// Dokodemo-door doesn't support per-user identification, so we use deterministic
 	// IP assignment and match on source IP instead.
@@ -503,6 +514,7 @@ func (s *XrayService) GetXrayConfig() (*xray.Config, error) {
 	// IP, so a per-CLIENT rule has nothing to match on. Its routing is per-INBOUND,
 	// via the socks inbound's tag above.
 	s.translateVpnRoutingRules(xrayConfig)
+	s.applySmartDnsRoutingRules(xrayConfig)
 
 	// The carrier bridges LAST, and the rule they add is PREPENDED, which is the whole
 	// reason they are here rather than beside the outbound synthesis at the top.
@@ -560,7 +572,7 @@ func buildXrayNativeEmailSet() map[string]bool {
 		if !inbound.Enable {
 			continue
 		}
-		if isVpnProtocol(inbound.Protocol) || inbound.Protocol == model.MTPROTO || inbound.Protocol == model.SSH {
+		if isVpnProtocol(inbound.Protocol) || inbound.Protocol == model.MTPROTO || inbound.Protocol == model.SSH || inbound.Protocol == model.SMARTDNS {
 			continue
 		}
 		clients, ok := parseSettingsClients(inbound.Settings)
@@ -583,8 +595,16 @@ func (s *XrayService) translateVpnRoutingRules(config *xray.Config) {
 	}
 
 	vpnMap := BuildVpnEmailToIPMap()
-	if len(vpnMap) == 0 {
+	smartDnsMap := BuildSmartDnsEmailToIPMap()
+	if len(vpnMap) == 0 && len(smartDnsMap) == 0 {
 		return
+	}
+	userToIPMap := make(map[string][]string, len(vpnMap)+len(smartDnsMap))
+	for email, ips := range vpnMap {
+		userToIPMap[email] = append(userToIPMap[email], ips...)
+	}
+	for email, ips := range smartDnsMap {
+		userToIPMap[email] = append(userToIPMap[email], ips...)
 	}
 
 	// Emails Xray authenticates itself, so a rule's "user" match can still fire
@@ -638,7 +658,7 @@ func (s *XrayService) translateVpnRoutingRules(config *xray.Config) {
 				regularEmails = append(regularEmails, u)
 				continue
 			}
-			ips, found := vpnMap[email]
+			ips, found := userToIPMap[email]
 			if !found {
 				regularEmails = append(regularEmails, u)
 				continue
@@ -721,6 +741,89 @@ func (s *XrayService) translateVpnRoutingRules(config *xray.Config) {
 	}
 
 	routing["rules"] = newRules
+	if data, err := json.Marshal(routing); err == nil {
+		config.RouterConfig = data
+	}
+}
+
+func (s *XrayService) applySmartDnsRoutingRules(config *xray.Config) {
+	targets := s.smartDnsService.RoutingTargets()
+	if len(targets) == 0 || len(config.RouterConfig) == 0 {
+		return
+	}
+
+	var routing map[string]any
+	if err := json.Unmarshal(config.RouterConfig, &routing); err != nil {
+		return
+	}
+	rulesRaw, _ := routing["rules"].([]any)
+
+	validOutbounds := map[string]bool{}
+	blockTag := ""
+	var obs []map[string]any
+	if json.Unmarshal(config.OutboundConfigs, &obs) == nil {
+		for _, ob := range obs {
+			t, _ := ob["tag"].(string)
+			if t == "" {
+				continue
+			}
+			validOutbounds[t] = true
+			if p, _ := ob["protocol"].(string); p == "blackhole" && blockTag == "" {
+				blockTag = t
+			}
+		}
+	}
+
+	var prepended []any
+	var appended []any
+	for _, t := range targets {
+		if t.Tag == "" {
+			continue
+		}
+		if len(t.LocalDomains) > 0 && validOutbounds["direct"] {
+			doms := make([]any, 0, len(t.LocalDomains))
+			for _, d := range t.LocalDomains {
+				doms = append(doms, d)
+			}
+			prepended = append(prepended, map[string]any{
+				"type":        "field",
+				"inboundTag":  []any{t.Tag},
+				"domain":      doms,
+				"outboundTag": "direct",
+			})
+		}
+
+		outTag := strings.TrimSpace(t.OutboundTag)
+		if outTag == "" || !validOutbounds[outTag] {
+			if validOutbounds["direct"] {
+				outTag = "direct"
+			}
+		}
+		if outTag != "" {
+			appended = append(appended, map[string]any{
+				"type":        "field",
+				"inboundTag":  []any{t.Tag},
+				"protocol":    []any{"http", "tls", "quic"},
+				"outboundTag": outTag,
+			})
+		}
+		if blockTag != "" {
+			appended = append(appended, map[string]any{
+				"type":        "field",
+				"inboundTag":  []any{t.Tag},
+				"outboundTag": blockTag,
+			})
+		}
+	}
+
+	if len(prepended) == 0 && len(appended) == 0 {
+		return
+	}
+	merged := make([]any, 0, len(prepended)+len(rulesRaw)+len(appended))
+	merged = append(merged, prepended...)
+	merged = append(merged, rulesRaw...)
+	merged = append(merged, appended...)
+	routing["rules"] = merged
 	if data, err := json.Marshal(routing); err == nil {
 		config.RouterConfig = data
 	}

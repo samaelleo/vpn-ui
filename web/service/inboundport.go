@@ -93,6 +93,37 @@ func inboundPortClaims(inbound *model.Inbound) []portClaim {
 
 	case model.OPENCONNECT, model.SSTP, model.MTPROTO, model.SSH, model.ANYTLS, model.NAIVE:
 		return []portClaim{{port: inbound.Port, network: "tcp"}}
+
+	case model.SMARTDNS:
+		var st struct {
+			DnsEnable *bool `json:"dnsEnable"`
+			DotEnable *bool `json:"dotEnable"`
+			DotPort   int   `json:"dotPort"`
+			DohEnable *bool `json:"dohEnable"`
+			DohPort   int   `json:"dohPort"`
+			DohTls    bool  `json:"dohTls"`
+		}
+		if err := json.Unmarshal([]byte(inbound.Settings), &st); err != nil {
+			return []portClaim{
+				{port: inbound.Port, network: "udp", label: "DNS UDP"},
+				{port: inbound.Port, network: "tcp", label: "DNS TCP"},
+			}
+		}
+		on := func(b *bool) bool { return b == nil || *b }
+		var claims []portClaim
+		if on(st.DnsEnable) {
+			claims = append(claims,
+				portClaim{port: inbound.Port, network: "udp", label: "DNS UDP"},
+				portClaim{port: inbound.Port, network: "tcp", label: "DNS TCP"},
+			)
+		}
+		if on(st.DotEnable) && st.DotPort >= 1 && st.DotPort <= 65535 {
+			claims = append(claims, portClaim{port: st.DotPort, network: "tcp", label: "DoT"})
+		}
+		if on(st.DohEnable) && st.DohPort >= 1 && st.DohPort <= 65535 {
+			claims = append(claims, portClaim{port: st.DohPort, network: "tcp", label: "DoH"})
+		}
+		return claims
 	}
 
 	// Xray-native. The transport decides the socket family: mKCP and QUIC are
@@ -221,11 +252,22 @@ func (s *InboundService) checkPortsAgainstHost(inbound *model.Inbound, claims []
 	}
 
 	host := probeHost(inbound.Listen)
+	if inbound.Protocol == model.SMARTDNS && listenIsWildcard(inbound.Listen) {
+		// SmartDNS intentionally avoids 0.0.0.0:53 so it never fights systemd-resolved
+		// on 127.0.0.53/127.0.0.54; probe its real non-loopback bind IP instead.
+		if h := primaryNonLoopbackIPv4(); h != "" {
+			host = h
+		}
+	}
 	for _, c := range claims {
 		if held[portClaim{port: c.port, network: c.network}] {
 			continue
 		}
-		if inUse, by := portInUse(c.network, host, c.port); inUse {
+		probeAddr := host
+		if inbound.Protocol == model.SMARTDNS && c.label == "DoH" && listenIsWildcard(inbound.Listen) {
+			probeAddr = "127.0.0.1"
+		}
+		if inUse, by := portInUse(c.network, probeAddr, c.port); inUse {
 			return common.NewErrorf("Port %s is already in use on this server%s", c.describe(), by)
 		}
 	}

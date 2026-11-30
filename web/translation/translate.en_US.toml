@@ -90,6 +90,16 @@
 "inactive" = "Inactive"
 "unlimited" = "Unlimited"
 "noExpiry" = "No expiry"
+"smartdnsTitle" = "Smart DNS Gateway"
+"smartdnsYourIp" = "Your IP"
+"smartdnsRegisteredTag" = "Registered"
+"smartdnsNotRegisteredTag" = "Not registered"
+"smartdnsRegisterIpBtn" = "Register My Current IP"
+"smartdnsActiveIps" = "Active IPs"
+"smartdnsAutoUpdateUrl" = "Auto-Update IP Link (DDNS)"
+"smartdnsRegisterSuccess" = "Your IP has been registered for Smart DNS."
+"smartdnsRemoveSuccess" = "IP removed."
+"smartdnsIpLimitReached" = "Maximum simultaneous registered IP limit reached."
 
 [menu]
 "navigation" = "Main navigation"
@@ -405,6 +415,7 @@
 "getConfigError" = "An error occurred while retrieving the config file."
 
 [pages.inbounds]
+"smartdnsIpLimitReached" = "Maximum simultaneous registered IP limit reached for this client."
 "inboundMembership" = "Inbounds"
 "inboundMembershipDesc" = "The inbounds this one account is served on. It keeps the same email, the same traffic allowance and the same expiry on every one of them. Unticking an inbound removes the account from it. The inbound this form was opened from stays ticked."
 "selectAllInbounds" = "Select all"

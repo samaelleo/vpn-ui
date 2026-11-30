@@ -512,6 +512,7 @@ func (s *NftService) applyNftRulesWithXray(xrayCfg *xray.Config) error {
 	wg := WgcService{}
 	awg := AwgService{}
 	gre := GreService{}
+	smartDns := SmartDnsService{}
 
 	l2tpInbounds, err := l2tp.GetL2tpInbounds()
 	if err != nil {
@@ -549,9 +550,13 @@ func (s *NftService) applyNftRulesWithXray(xrayCfg *xray.Config) error {
 	if err != nil {
 		return err
 	}
+	smartDnsTargets, err := smartDns.ActiveTproxyTargets()
+	if err != nil {
+		return err
+	}
 
-	// If no VPN inbounds, remove the table entirely
-	if len(l2tpInbounds) == 0 && len(pptpInbounds) == 0 && len(ovpnInbounds) == 0 && len(ocservInbounds) == 0 && len(sstpInbounds) == 0 && len(ikev2Inbounds) == 0 && len(wgcInbounds) == 0 && len(awgInbounds) == 0 && len(greInbounds) == 0 {
+	// If no VPN or SmartDNS inbounds, remove the table entirely
+	if len(l2tpInbounds) == 0 && len(pptpInbounds) == 0 && len(ovpnInbounds) == 0 && len(ocservInbounds) == 0 && len(sstpInbounds) == 0 && len(ikev2Inbounds) == 0 && len(wgcInbounds) == 0 && len(awgInbounds) == 0 && len(greInbounds) == 0 && len(smartDnsTargets) == 0 {
 		s.runCmd("nft", "delete", "table", "ip", "vpn")
 		os.Remove(nftConfigFile)
 		clearVpnIcmpRules()
@@ -984,6 +989,41 @@ func (s *NftService) applyNftRulesWithXray(xrayCfg *xray.Config) error {
 		}
 	}
 
+	// SmartDNS Gateway TPROXY + port-scoped accounting (prerouting priority -145 runs before Docker dstnat -100).
+	b.WriteString("flush chain ip vpn smartdns_acct_in\n")
+	b.WriteString("flush chain ip vpn smartdns_acct_out\n")
+	for _, target := range smartDnsTargets {
+		if len(target.ClientIPs) == 0 || len(target.ProxyPorts) == 0 {
+			continue
+		}
+		portList := joinIntPorts(target.ProxyPorts)
+		has443 := false
+		for _, p := range target.ProxyPorts {
+			if p == 443 {
+				has443 = true
+				break
+			}
+		}
+		for _, ip := range target.ClientIPs {
+			key := counterKey(ip)
+			upCounter := "smartdns_up_" + key
+			downCounter := "smartdns_down_" + key
+			b.WriteString(fmt.Sprintf("add counter ip vpn %s\n", upCounter))
+			b.WriteString(fmt.Sprintf("add counter ip vpn %s\n", downCounter))
+			b.WriteString(fmt.Sprintf("add rule ip vpn smartdns_acct_in ip saddr %s tcp dport { %s } counter name %q\n", ip, portList, upCounter))
+			b.WriteString(fmt.Sprintf("add rule ip vpn smartdns_acct_out ip daddr %s tcp sport { %s } counter name %q\n", ip, portList, downCounter))
+			if has443 {
+				b.WriteString(fmt.Sprintf("add rule ip vpn smartdns_acct_in ip saddr %s udp dport 443 counter name %q\n", ip, upCounter))
+				b.WriteString(fmt.Sprintf("add rule ip vpn smartdns_acct_out ip daddr %s udp sport 443 counter name %q\n", ip, downCounter))
+			}
+		}
+		ipSetExpr := strings.Join(target.ClientIPs, ", ")
+		b.WriteString(fmt.Sprintf("add rule ip vpn prerouting ip saddr { %s } meta mark != 0xff tcp dport { %s } tproxy to :%d meta mark set mark or 0x1 accept\n", ipSetExpr, portList, target.TproxyPort))
+		if has443 {
+			b.WriteString(fmt.Sprintf("add rule ip vpn prerouting ip saddr { %s } meta mark != 0xff udp dport 443 tproxy to :%d meta mark set mark or 0x1 accept\n", ipSetExpr, target.TproxyPort))
+		}
+	}
+
 	// ICMP outbound policy routing and SNAT/MASQUERADE (runs after
 	// cross-inbound, client-to-client, and TCP/UDP TPROXY rules).
 	icmpPlan := buildLiveIcmpPlan(allNets, xrayCfg)
@@ -1178,7 +1218,15 @@ func nftAcctChain(protocol, dir string) string {
 // hyphen-free so they match nftAcctChain's output ("wgc", not "wg-c"). Kept in one place
 // so adding a protocol means adding one entry rather than editing four rule blocks.
 var acctProtocols = []string{
-	"l2tp", "pptp", "openvpn", "openconnect", "sstp", "ikev2", "wgc", "awg", "gre",
+	"l2tp", "pptp", "openvpn", "openconnect", "sstp", "ikev2", "wgc", "awg", "gre", "smartdns",
+}
+
+func joinIntPorts(ports []int) string {
+	parts := make([]string, len(ports))
+	for i, p := range ports {
+		parts[i] = strconv.Itoa(p)
+	}
+	return strings.Join(parts, ", ")
 }
 
 // acctRuleHandles returns the handles of every rule in `chain` that references the named

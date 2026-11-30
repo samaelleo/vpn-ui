@@ -131,9 +131,10 @@ type CoreService struct {
 	wgcService     WgcService
 	awgService     AwgService
 	greService     GreService
-	mtprotoService MtprotoService
-	sshService     SshService
-	xrayService    XrayService
+	mtprotoService  MtprotoService
+	sshService      SshService
+	smartDnsService SmartDnsService
+	xrayService     XrayService
 }
 
 // --------------------------------------------------------------------------- //
@@ -315,6 +316,13 @@ func (s *CoreService) MissingDokodemoPorts() []int {
 			}
 		}
 	}
+	if ins, err := s.smartDnsService.GetSmartDnsInbounds(); err == nil {
+		for _, in := range ins {
+			if port := s.smartDnsService.GetTproxyPort(in); in.Enable && !dokodemoPortBound(port) {
+				missing = append(missing, port)
+			}
+		}
+	}
 	return missing
 }
 
@@ -334,6 +342,7 @@ func (s *CoreService) GetCoresStatus() []CoreStatus {
 		s.greStatus(),
 		s.mtprotoStatus(),
 		s.sshStatus(),
+		s.smartdnsStatus(),
 		s.radiusStatus(),
 	}
 
@@ -769,6 +778,34 @@ func (s *CoreService) sshStatus() CoreStatus {
 	return cs
 }
 
+func (s *CoreService) smartdnsStatus() CoreStatus {
+	cs := CoreStatus{Name: "smartdns"}
+	cs.Version = config.GetVersion()
+	inbounds, _ := s.smartDnsService.GetSmartDnsInbounds()
+	cs.Inbounds = len(inbounds)
+	detail := s.smartDnsService.StatusDetail()
+	if detail != "" {
+		cs.Detail = detail
+	}
+	enabledCount := 0
+	for _, in := range inbounds {
+		if in.Enable {
+			enabledCount++
+		}
+	}
+	switch {
+	case cs.Inbounds == 0:
+		cs.State = CoreIdle
+	case s.smartDnsService.AnyRunning():
+		cs.State = CoreRunning
+	case enabledCount > 0 && detail != "":
+		cs.State = CoreError
+	default:
+		cs.State = CoreStopped
+	}
+	return cs
+}
+
 // --------------------------------------------------------------------------- //
 //  System / kernel status
 // --------------------------------------------------------------------------- //
@@ -946,6 +983,11 @@ func (s *CoreService) RestartCore(name string) error {
 		return s.mtprotoService.RestartServices()
 	case "ssh":
 		return s.sshService.RestartServices()
+	case "smartdns":
+		if err := s.smartDnsService.RestartServices(); err != nil {
+			return err
+		}
+		return s.smartDnsService.SetupRouting()
 	case "radius":
 		return RestartRadius()
 	case "ipsec":
@@ -960,7 +1002,7 @@ func (s *CoreService) RestartCore(name string) error {
 // one failing core doesn't abort the rest.
 func (s *CoreService) RestartAll() error {
 	var errs []string
-	for _, name := range []string{"xray", "l2tp", "pptp", "openvpn", "openconnect", "sstp", "ikev2", "wgc", "awg", "gre", "mtproto", "ssh", "radius"} {
+	for _, name := range []string{"xray", "l2tp", "pptp", "openvpn", "openconnect", "sstp", "ikev2", "wgc", "awg", "gre", "mtproto", "ssh", "smartdns", "radius"} {
 		if err := s.RestartCore(name); err != nil {
 			errs = append(errs, fmt.Sprintf("%s: %v", name, err))
 		}
@@ -1003,6 +1045,8 @@ func (s *CoreService) StopCore(name string) error {
 		return s.mtprotoService.StopServices()
 	case "ssh":
 		return s.sshService.StopServices()
+	case "smartdns":
+		return s.smartDnsService.StopServices()
 	case "radius":
 		return StopRadius()
 	case "ipsec":
@@ -1068,6 +1112,16 @@ func (s *CoreService) CoreLogs(name string) string {
 			running = "yes"
 		}
 		return fmt.Sprintf("SSH gateway runs in-binary (no daemon log).\nListener(s) bound: %s\n\n%s", running, filterLogs("SSH:"))
+	case "smartdns":
+		running := "no"
+		if s.smartDnsService.AnyRunning() {
+			running = "yes"
+		}
+		logs := s.smartDnsService.Logs()
+		if logs == "" {
+			return fmt.Sprintf("SmartDNS runs in-binary (no logs yet).\nListener(s) bound: %s", running)
+		}
+		return fmt.Sprintf("SmartDNS runs in-binary.\nListener(s) bound: %s\n\n%s", running, logs)
 	case "xray":
 		out := filterLogs("xray")
 		if out == "" {

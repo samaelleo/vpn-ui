@@ -431,7 +431,7 @@
       would blank the label in the other 12 locales (see web/i18n_toml_test.go).
     -->
     <a-form-item
-        v-if="inbound.protocol === Protocols.VMESS || inbound.protocol === Protocols.VLESS || inbound.protocol === Protocols.TROJAN || inbound.protocol === Protocols.SHADOWSOCKS || inbound.protocol === Protocols.ANYTLS || inbound.protocol === Protocols.TUIC || inbound.protocol === Protocols.NAIVE"
+        v-if="inbound.protocol === Protocols.VMESS || inbound.protocol === Protocols.VLESS || inbound.protocol === Protocols.TROJAN || inbound.protocol === Protocols.SHADOWSOCKS || inbound.protocol === Protocols.ANYTLS || inbound.protocol === Protocols.TUIC || inbound.protocol === Protocols.NAIVE || inbound.protocol === Protocols.SMARTDNS"
     >
         <template slot="label">
             <a-tooltip>
@@ -456,7 +456,7 @@
     </a-form-item>
 
     <a-form-item
-        v-if="inbound.protocol === Protocols.VMESS || inbound.protocol === Protocols.VLESS || inbound.protocol === Protocols.TROJAN || inbound.protocol === Protocols.SHADOWSOCKS || inbound.protocol === Protocols.ANYTLS || inbound.protocol === Protocols.TUIC || inbound.protocol === Protocols.NAIVE"
+        v-if="inbound.protocol === Protocols.VMESS || inbound.protocol === Protocols.VLESS || inbound.protocol === Protocols.TROJAN || inbound.protocol === Protocols.SHADOWSOCKS || inbound.protocol === Protocols.ANYTLS || inbound.protocol === Protocols.TUIC || inbound.protocol === Protocols.NAIVE || inbound.protocol === Protocols.SMARTDNS"
     >
         <template slot="label">
             <a-tooltip>
@@ -661,6 +661,11 @@
 <!-- ssh (SSH relay) -->
 <template v-if="inbound.protocol === Protocols.SSH">
     {{template "form/legacy/ssh"}}
+</template>
+
+<!-- smartdns (Smart DNS Gateway) -->
+<template v-if="inbound.protocol === Protocols.SMARTDNS">
+    {{template "form/legacy/smartdns"}}
 </template>
 
 <!-- hysteria -->

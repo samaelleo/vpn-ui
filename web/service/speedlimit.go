@@ -270,7 +270,7 @@ func ipLimitEnforcedInCore(inb *model.Inbound) bool {
 	if inb == nil {
 		return false
 	}
-	return !isVpnProtocol(inb.Protocol) && inb.Protocol != model.SSH && inb.Protocol != model.MTPROTO
+	return !isVpnProtocol(inb.Protocol) && inb.Protocol != model.SSH && inb.Protocol != model.MTPROTO && inb.Protocol != model.SMARTDNS
 }
 
 // The two IP Limit strategies, spelled once. These are the VPN User Limit's words
@@ -639,6 +639,15 @@ func WriteSpeedLimits() {
 	if len(policies) > 0 {
 		usage = loadSpeedLimitUsage()
 		ipMap = BuildVpnEmailToIPMap()
+		if sdMap := BuildSmartDnsEmailToIPMap(); len(sdMap) > 0 {
+			if ipMap == nil {
+				ipMap = sdMap
+			} else {
+				for email, ips := range sdMap {
+					ipMap[email] = append(ipMap[email], ips...)
+				}
+			}
+		}
 	}
 	data, err := speedLimitDocument(policies, usage, ipMap)
 	if err != nil {

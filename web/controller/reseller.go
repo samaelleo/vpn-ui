@@ -258,6 +258,8 @@ func reconfigureAfterCascade(res service.DeleteResult) {
 			ic.onMtprotoChanged()
 		case model.SSH:
 			ic.onSshChanged()
+		case model.SMARTDNS:
+			ic.onSmartDnsChanged()
 			// Native Xray protocols (vmess/vless/trojan/shadowsocks/wireguard) have no
 			// daemon; the live RemoveUser already ran, so NeedXrayRestart covers them.
 		}

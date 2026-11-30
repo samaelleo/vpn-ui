@@ -228,6 +228,8 @@ class DBInbound {
                 // SSH relay is account-based: many username/password accounts per
                 // inbound (the in-binary SSH server authenticates each login).
                 return true;
+            case Protocols.SMARTDNS:
+                return true;
             case Protocols.WIREGUARD:
                 // Xray-native WireGuard is account-based here even though the core's
                 // own config is a flat peer list: the panel stores accounts (email

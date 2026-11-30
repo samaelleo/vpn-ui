@@ -32,6 +32,7 @@ const (
 	GRE         Protocol = "gre"
 	MTPROTO     Protocol = "mtproto"
 	SSH         Protocol = "ssh"
+	SMARTDNS    Protocol = "smartdns"
 	// Native Xray protocols like vmess/vless/trojan: the core terminates them
 	// itself, so they take no dokodemo/socks derivation, no core install and no
 	// address pool. See isVpnProtocol / hasDerivedXrayInbound in
@@ -789,3 +790,23 @@ type AccountInbound struct {
 
 // TableName pins the table name. See Account.TableName.
 func (AccountInbound) TableName() string { return "account_inbounds" }
+
+// DnsClientIP records a public client IP authorized for a SmartDNS inbound
+// (via the subscription page "Register IP" action, authenticated DoH, or manual
+// entry). One active public IP maps uniquely to a single client/inbound because
+// nftables TPROXY and speedlimits.json classify packets by source IPv4.
+type DnsClientIP struct {
+	Id         int    `json:"id" gorm:"primaryKey;autoIncrement"`
+	InboundId  int    `json:"inboundId" gorm:"index:idx_dns_ip_inbound"`
+	Email      string `json:"email" gorm:"index:idx_dns_ip_email"`
+	IP         string `json:"ip" gorm:"uniqueIndex:idx_dns_active_ip"`
+	Source     string `json:"source"`    // sub | doh | ddns | manual | api
+	UserAgent  string `json:"userAgent"` // trimmed browser/client UA for display
+	CreatedAt  int64  `json:"createdAt"` // Unix ms
+	UpdatedAt  int64  `json:"updatedAt"` // Unix ms
+	LastSeenAt int64  `json:"lastSeenAt"`
+	ExpiresAt  int64  `json:"expiresAt"` // Unix ms; 0 = never expires automatically
+}
+
+// TableName pins the table name.
+func (DnsClientIP) TableName() string { return "dns_client_ips" }

@@ -29,7 +29,7 @@ func TestCatalogNamesAreUniqueAndTitled(t *testing.T) {
 	// gets forced to "not installed" by GetCoresStatus with nothing to install.
 	for _, name := range []string{
 		"xray", "l2tp", "pptp", "openvpn", "openconnect",
-		"sstp", "ikev2", "wgc", "awg", "mtproto", "ssh", "radius",
+		"sstp", "ikev2", "wgc", "awg", "mtproto", "ssh", "smartdns", "radius",
 	} {
 		if coreSpecFor(name) == nil {
 			t.Errorf("core %q is shown by the panel but missing from the catalog", name)

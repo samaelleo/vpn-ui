@@ -23,6 +23,7 @@ const Protocols = {
     GRE: 'gre',
     MTPROTO: 'mtproto',
     SSH: 'ssh',
+    SMARTDNS: 'smartdns',
 };
 
 // The panel-wide client identity: the value that goes in the URL of
@@ -114,6 +115,7 @@ const ProtocolLabels = {
     gre: 'GRE',
     mtproto: 'MTProto Proxy',
     ssh: 'SSH',
+    smartdns: 'Smart DNS',
 };
 
 const SSMethods = {
@@ -2218,6 +2220,7 @@ class Inbound extends XrayCommonClass {
             case Protocols.GRE: return this.settings.greUsers;
             case Protocols.MTPROTO: return this.settings.mtprotoUsers;
             case Protocols.SSH: return this.settings.sshUsers;
+            case Protocols.SMARTDNS: return this.settings.smartdnsUsers;
             case Protocols.WIREGUARD: return this.settings.wgClients;
             default: return null;
         }
@@ -3222,6 +3225,7 @@ Inbound.Settings = class extends XrayCommonClass {
             case Protocols.GRE: return new Inbound.GreSettings(protocol);
             case Protocols.MTPROTO: return new Inbound.MtprotoSettings(protocol);
             case Protocols.SSH: return new Inbound.SshSettings(protocol);
+            case Protocols.SMARTDNS: return new Inbound.SmartDnsSettings(protocol);
             default: return null;
         }
     }
@@ -3252,6 +3256,7 @@ Inbound.Settings = class extends XrayCommonClass {
             case Protocols.GRE: return Inbound.GreSettings.fromJson(json);
             case Protocols.MTPROTO: return Inbound.MtprotoSettings.fromJson(json);
             case Protocols.SSH: return Inbound.SshSettings.fromJson(json);
+            case Protocols.SMARTDNS: return Inbound.SmartDnsSettings.fromJson(json);
             default: return null;
         }
     }
@@ -7147,6 +7152,175 @@ Inbound.TunSettings = class extends Inbound.Settings {
             userLevel: this.userLevel || 0,
             autoSystemRoutingTable: this.autoSystemRoutingTable,
             autoOutboundsInterface: this.autoOutboundsInterface,
+        };
+    }
+};
+
+Inbound.SmartDnsSettings = class extends Inbound.Settings {
+    constructor(
+        protocol,
+        dnsEnable = true,
+        dotEnable = true,
+        dotPort = 853,
+        dohEnable = true,
+        dohPort = 8053,
+        dohTls = false,
+        dohDomain = '',
+        tlsUseFile = true,
+        certificateFile = '',
+        keyFile = '',
+        certificate = '',
+        key = '',
+        replyIp = '',
+        upstream = '1.1.1.1:53,8.8.8.8:53',
+        outboundTag = '',
+        presets = ['ai'],
+        domains = [],
+        bypassDomains = ['ext:geosite_IR.dat:ir', '*.ir'],
+        proxyPorts = [80, 443],
+        allowPublicDns = false,
+        autoRegisterDoh = true,
+        ipTtlHours = 24,
+        externalProxy = [],
+        smartdnsUsers = [new Inbound.SmartDnsSettings.SmartDnsUser()],
+    ) {
+        super(protocol);
+        this.dnsEnable = dnsEnable;
+        this.dotEnable = dotEnable;
+        this.dotPort = dotPort;
+        this.dohEnable = dohEnable;
+        this.dohPort = dohPort;
+        this.dohTls = dohTls;
+        this.dohDomain = dohDomain;
+        this.tlsUseFile = tlsUseFile;
+        this.certificateFile = certificateFile;
+        this.keyFile = keyFile;
+        this.certificate = certificate;
+        this.key = key;
+        this.replyIp = replyIp;
+        this.upstream = upstream;
+        this.outboundTag = outboundTag;
+        this.presets = Array.isArray(presets) ? presets : ['ai'];
+        this.domains = Array.isArray(domains) ? domains : [];
+        this.bypassDomains = Array.isArray(bypassDomains) ? bypassDomains : ['ext:geosite_IR.dat:ir', '*.ir'];
+        this.proxyPorts = Array.isArray(proxyPorts) && proxyPorts.length > 0 ? proxyPorts : [80, 443];
+        this.allowPublicDns = allowPublicDns;
+        this.autoRegisterDoh = autoRegisterDoh;
+        this.ipTtlHours = ipTtlHours;
+        this.externalProxy = Array.isArray(externalProxy) ? externalProxy : [];
+        this.smartdnsUsers = smartdnsUsers;
+    }
+
+    static fromJson(json = {}) {
+        return new Inbound.SmartDnsSettings(
+            Protocols.SMARTDNS,
+            json.dnsEnable ?? true,
+            json.dotEnable ?? true,
+            json.dotPort ?? 853,
+            json.dohEnable ?? true,
+            json.dohPort ?? 8053,
+            json.dohTls ?? false,
+            json.dohDomain ?? '',
+            json.tlsUseFile ?? true,
+            json.certificateFile ?? '',
+            json.keyFile ?? '',
+            json.certificate ?? '',
+            json.key ?? '',
+            json.replyIp ?? '',
+            json.upstream ?? '1.1.1.1:53,8.8.8.8:53',
+            json.outboundTag ?? '',
+            Array.isArray(json.presets) ? json.presets : ['ai'],
+            Array.isArray(json.domains) ? json.domains : [],
+            Array.isArray(json.bypassDomains) ? json.bypassDomains : ['ext:geosite_IR.dat:ir', '*.ir'],
+            Array.isArray(json.proxyPorts) ? json.proxyPorts : [80, 443],
+            json.allowPublicDns ?? false,
+            json.autoRegisterDoh ?? true,
+            json.ipTtlHours ?? 24,
+            Array.isArray(json.externalProxy) ? json.externalProxy : [],
+            Inbound.SmartDnsSettings.SmartDnsUser.fromJson(json.clients),
+        );
+    }
+
+    toJson() {
+        return {
+            dnsEnable: this.dnsEnable,
+            dotEnable: this.dotEnable,
+            dotPort: this.dotPort,
+            dohEnable: this.dohEnable,
+            dohPort: this.dohPort,
+            dohTls: this.dohTls,
+            dohDomain: this.dohDomain,
+            tlsUseFile: this.tlsUseFile,
+            certificateFile: this.certificateFile,
+            keyFile: this.keyFile,
+            certificate: this.certificate,
+            key: this.key,
+            replyIp: this.replyIp,
+            upstream: this.upstream,
+            outboundTag: this.outboundTag,
+            presets: this.presets || [],
+            domains: this.domains || [],
+            bypassDomains: this.bypassDomains || [],
+            proxyPorts: this.proxyPorts || [80, 443],
+            allowPublicDns: this.allowPublicDns,
+            autoRegisterDoh: this.autoRegisterDoh,
+            ipTtlHours: this.ipTtlHours,
+            externalProxy: this.externalProxy || [],
+            clients: Inbound.SmartDnsSettings.SmartDnsUser.toJsonArray(this.smartdnsUsers),
+        };
+    }
+};
+
+Inbound.SmartDnsSettings.SmartDnsUser = class extends Inbound.ClientBase {
+    constructor(
+        email = RandomUtil.randomLowerAndNum(9),
+        enable = true,
+        expiryTime = 0,
+        tgId = '',
+        subId = RandomUtil.randomLowerAndNum(16),
+        comment = '',
+        totalGB = 0,
+        limitIp = 0,
+        reset = 0,
+        created_at = undefined,
+        updated_at = undefined,
+        speedLimitDown = null,
+        speedLimitUp = null,
+    ) {
+        super(email, limitIp, totalGB, expiryTime, enable, tgId, subId, reset, created_at, updated_at, comment, speedLimitDown, speedLimitUp);
+    }
+
+    get id() {
+        return this.email;
+    }
+
+    static fromJson(json = []) {
+        if (!Array.isArray(json)) return [new Inbound.SmartDnsSettings.SmartDnsUser()];
+        return json.map(j => new Inbound.SmartDnsSettings.SmartDnsUser(
+            j.email,
+            j.enable ?? true,
+            j.expiryTime ?? 0,
+            j.tgId ?? '',
+            j.subId ?? '',
+            j.comment ?? '',
+            j.totalGB ?? 0,
+            j.limitIp ?? j.ipLimit ?? 0,
+            j.reset ?? 0,
+            j.created_at,
+            j.updated_at,
+            j.speedLimitDown ?? null,
+            j.speedLimitUp ?? null,
+        ));
+    }
+
+    static toJsonArray(users) {
+        return users.map(u => u.toJson());
+    }
+
+    toJson() {
+        return {
+            id: this.email,
+            ...super.toJson(),
         };
     }
 };

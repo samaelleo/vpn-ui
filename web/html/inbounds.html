@@ -659,6 +659,7 @@
 {{template "modals/qrcodeModal"}}
 {{template "modals/textModal"}}
 {{template "modals/inboundInfoModal"}}
+{{template "modals/smartdnsIpsModal"}}
 <script>
   // Five columns of content, plus the checkbox and the menu.
   //
@@ -935,7 +936,7 @@
           to_inbound = dbInbound.toInbound()
           this.inbounds.push(to_inbound);
           this.dbInbounds.push(dbInbound);
-          if ([Protocols.VMESS, Protocols.VLESS, Protocols.TROJAN, Protocols.SHADOWSOCKS, Protocols.ANYTLS, Protocols.TUIC, Protocols.NAIVE, Protocols.L2TP, Protocols.PPTP, Protocols.OPENVPN, Protocols.OPENCONNECT, Protocols.SSTP, Protocols.IKEV2, Protocols.WGC, Protocols.AWG, Protocols.MTPROTO, Protocols.SSH].includes(inbound.protocol)) {
+          if ([Protocols.VMESS, Protocols.VLESS, Protocols.TROJAN, Protocols.SHADOWSOCKS, Protocols.ANYTLS, Protocols.TUIC, Protocols.NAIVE, Protocols.L2TP, Protocols.PPTP, Protocols.OPENVPN, Protocols.OPENCONNECT, Protocols.SSTP, Protocols.IKEV2, Protocols.WGC, Protocols.AWG, Protocols.MTPROTO, Protocols.SSH, Protocols.SMARTDNS].includes(inbound.protocol)) {
             if (dbInbound.isSS && (!to_inbound.isSSMultiUser)) {
               continue;
             }
@@ -1560,6 +1561,14 @@
             out.push({ label: 'tcp', host, port: s.separatePorts ? (s.tcpPort || 443) : dbInbound.port });
           }
           if (s.udpEnable) out.push({ label: 'udp', host, port: dbInbound.port });
+          if (out.length) return out;
+        }
+        if (dbInbound.protocol === Protocols.SMARTDNS) {
+          const s = inbound.settings || {};
+          const out = [];
+          if (s.dnsEnable) out.push({ label: 'dns', host, port: dbInbound.port });
+          if (s.dotEnable) out.push({ label: 'dot', host: s.dohDomain || host, port: s.dotPort || 853 });
+          if (s.dohEnable) out.push({ label: 'doh', host: s.dohDomain || host, port: s.dohTls ? (s.dohPort || 8053) : (s.dohDomain ? 443 : (s.dohPort || 8053)) });
           if (out.length) return out;
         }
         return [{ label: '', host, port: dbInbound.port }];

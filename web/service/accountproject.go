@@ -133,9 +133,9 @@ func applyAccountCredential(entry map[string]any, account *model.Account, inboun
 		// The secret is the credential; the identity is the email.
 		entry["secret"] = account.Secret
 		preserveOrDefaultID(entry, account.Email)
-	case model.WGC, model.AWG, model.GRE, model.WireGuard:
+	case model.WGC, model.AWG, model.GRE, model.WireGuard, model.SMARTDNS:
 		// Nothing reads "id" for these (verified: no .ID reference in wgc.go,
-		// awg.go or gre.go), and the per-device keypairs live in the
+		// awg.go, gre.go, or smartdns.go), and the per-device keypairs live in the
 		// passed-through part of the entry. The Xray-native wireguard inbound
 		// joins them for exactly the same reason: a peer is authorised by its
 		// public key, so there is no credential for an account to carry and its
@@ -690,7 +690,7 @@ func overwriteAccountCredential(account *model.Account, entry map[string]any, pr
 		set(&account.Password, str("password"))
 	case model.MTPROTO:
 		set(&account.Secret, str("secret"))
-	case model.WGC, model.AWG, model.GRE, model.WireGuard:
+	case model.WGC, model.AWG, model.GRE, model.WireGuard, model.SMARTDNS:
 		// Identity is the email and nothing reads "id"; no credential to lift.
 	default:
 		set(&account.UUID, str("id"))
@@ -1458,7 +1458,7 @@ func (s *AccountService) ensureCredentialsFor(tx *gorm.DB, accountId int, inboun
 	case model.MTPROTO:
 		// 32 hex characters, which is exactly a dashless uuid.
 		need(&account.Secret, dashless)
-	case model.WGC, model.AWG, model.GRE, model.WireGuard:
+	case model.WGC, model.AWG, model.GRE, model.WireGuard, model.SMARTDNS:
 		// Identity is the email; the per-device keypairs are minted by the
 		// protocol's own reconcile, not here.
 	default:

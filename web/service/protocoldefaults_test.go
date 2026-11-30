@@ -237,6 +237,33 @@ var uiSettingsBlobs = map[model.Protocol]string{
   "hostKey": ""
 }`,
 
+	model.SMARTDNS: `{
+  "dnsEnable": true,
+  "dotEnable": true,
+  "dotPort": 853,
+  "dohEnable": true,
+  "dohPort": 8053,
+  "dohTls": false,
+  "dohDomain": "",
+  "tlsUseFile": true,
+  "certificateFile": "",
+  "keyFile": "",
+  "certificate": "",
+  "key": "",
+  "replyIp": "",
+  "upstream": "1.1.1.1:53,8.8.8.8:53",
+  "outboundTag": "",
+  "presets": ["ai"],
+  "domains": [],
+  "bypassDomains": ["ext:geosite_IR.dat:ir", "*.ir"],
+  "proxyPorts": [80, 443],
+  "allowPublicDns": false,
+  "autoRegisterDoh": true,
+  "ipTtlHours": 24,
+  "externalProxy": [],
+  "clients": []
+}`,
+
 	model.ANYTLS: `{
   "clients": [],
   "paddingScheme": [
@@ -285,7 +312,7 @@ var randomSettingKeys = map[model.Protocol]map[string]int{
 // added to the tables without a fixture (or the reverse) is caught rather than skipped.
 var vpnDefaultProtocols = []model.Protocol{
 	model.L2TP, model.PPTP, model.OPENVPN, model.OPENCONNECT, model.SSTP, model.IKEV2,
-	model.WGC, model.AWG, model.GRE, model.MTPROTO, model.SSH,
+	model.WGC, model.AWG, model.GRE, model.MTPROTO, model.SSH, model.SMARTDNS,
 	model.ANYTLS, model.TUIC, model.NAIVE,
 }
 
@@ -801,8 +828,9 @@ func TestValidateProtocolSettingsAcceptsTheExistingApiClientsBodies(t *testing.T
 		model.GRE: `{"mtu":0,"ttl":64,"ipsecEnable":false,"ipsecPsk":"gre-psk","allowRaw":true,
 			"fouEnable":false,"fouPort":15547,"clientToClient":true,"crossInbound":true,
 			"userLimit":1,"clients":[]}`,
-		model.SSH:     `{"userLimit":1,"userLimitStrategy":"reject","clients":[]}`,
-		model.MTPROTO: `{"clients":[]}`,
+		model.SSH:      `{"userLimit":1,"userLimitStrategy":"reject","clients":[]}`,
+		model.MTPROTO:  `{"clients":[]}`,
+		model.SMARTDNS: `{"clients":[]}`,
 	}
 	for protocol, settings := range bodies {
 		t.Run(string(protocol), func(t *testing.T) {

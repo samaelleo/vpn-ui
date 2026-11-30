@@ -410,7 +410,7 @@ func TestBuildTargetClientFromSourceMintsAUsableCredential(t *testing.T) {
 	for _, protocol := range []model.Protocol{
 		model.VMESS, model.VLESS, model.Trojan, model.Shadowsocks, model.Hysteria,
 		model.L2TP, model.PPTP, model.OPENVPN, model.OPENCONNECT, model.SSTP, model.IKEV2,
-		model.WGC, model.AWG, model.MTPROTO, model.SSH,
+		model.WGC, model.AWG, model.MTPROTO, model.SSH, model.SMARTDNS,
 	} {
 		t.Run(string(protocol), func(t *testing.T) {
 			target, err := s.buildTargetClientFromSource(source, protocol, "copy@example.com", "")
@@ -434,7 +434,7 @@ func TestBuildTargetClientFromSourceMintsAUsableCredential(t *testing.T) {
 				if target.ID == "" || target.Password == "" {
 					t.Errorf("username+password protocol got id=%q password=%q", target.ID, target.Password)
 				}
-			case model.WGC, model.AWG, model.MTPROTO, model.SSH:
+			case model.WGC, model.AWG, model.MTPROTO, model.SSH, model.SMARTDNS:
 				if target.ID != "copy@example.com" {
 					t.Errorf("email-identity protocol got id=%q, want the email", target.ID)
 				}

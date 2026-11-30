@@ -835,7 +835,7 @@
         const e = stored(m);
         const vpnLike = ['l2tp', 'pptp', 'openvpn', 'openconnect', 'sstp', 'ikev2', 'ssh']
           .includes(m.protocol);
-        const emailId = ['wg-c', 'awg', 'gre', 'mtproto', 'wireguard'].includes(m.protocol);
+        const emailId = ['wg-c', 'awg', 'gre', 'mtproto', 'wireguard', 'smartdns'].includes(m.protocol);
         if (e.id && vpnLike) c.vpnUsername = c.vpnUsername || e.id;
         else if (e.id && !emailId) c.id = c.id || e.id;
         // A 2022-blake3 membership's password is NOT the account's. It is a PSK
@@ -1073,7 +1073,7 @@
         // Xray-native wireguard joins them: a peer is authorised by its public key,
         // so there is no credential to post and the server mints the key material
         // per membership (web/service/wgxray.go).
-        case 'wg-c': case 'awg': case 'gre': case 'wireguard':
+        case 'wg-c': case 'awg': case 'gre': case 'wireguard': case 'smartdns':
           return Object.assign(base, { id: email });
         // The ad tag rides the mtproto entry ONLY. It is not carried on every entry
         // the way the credential columns above are, because nothing lifts it onto the

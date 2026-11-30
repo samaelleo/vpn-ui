@@ -110,9 +110,9 @@ func attributeCoreRecords(tx *gorm.DB, inboundTraffics []*xray.Traffic, records 
 
 	candidates := map[string][]coreCandidate{}
 	for _, row := range rows {
-		// Rule 1: a pool VPN inbound cannot have produced a user stat, so it is not a
+		// Rule 1: a pool VPN inbound (or SmartDNS dokodemo) cannot have produced a user stat, so it is not a
 		// candidate no matter what its own counters say.
-		if isVpnProtocol(row.Protocol) {
+		if isVpnProtocol(row.Protocol) || row.Protocol == model.SMARTDNS {
 			continue
 		}
 		candidates[row.Email] = append(candidates[row.Email], row)

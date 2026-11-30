@@ -1121,7 +1121,7 @@ func isRelayProtocol(p model.Protocol) bool {
 // config byte-identical. Any inbound-level edit that does the same (remark, quota,
 // expiry, traffic multiplier) had the same effect.
 func hasDerivedXrayInbound(p model.Protocol) bool {
-	return isVpnProtocol(p) || isRelayProtocol(p)
+	return isVpnProtocol(p) || isRelayProtocol(p) || p == model.SMARTDNS
 }
 
 // AddInbound creates a new inbound configuration.
@@ -2301,7 +2301,7 @@ func (s *InboundService) buildTargetClientFromSource(source model.Client, target
 		// on the next ReconcileSecrets sweep.
 		target.ID = email
 		target.Secret = s.generateRandomCredential(targetProtocol) // dashless uuid = the 32 hex chars telemt wants
-	case model.WGC, model.AWG, model.GRE, model.SSH:
+	case model.WGC, model.AWG, model.GRE, model.SSH, model.SMARTDNS:
 		// Email-identity protocols: their settings JSON stores id=email and the
 		// panel's client models derive id from email, so a random credential here
 		// would name an account that does not exist.

@@ -90,6 +90,16 @@
 "inactive" = "無効"
 "unlimited" = "無制限"
 "noExpiry" = "期限なし"
+"smartdnsTitle" = "Smart DNS ゲートウェイ"
+"smartdnsYourIp" = "現在の IP"
+"smartdnsRegisteredTag" = "登録済み"
+"smartdnsNotRegisteredTag" = "未登録"
+"smartdnsRegisterIpBtn" = "現在の IP を登録"
+"smartdnsActiveIps" = "有効な IP"
+"smartdnsAutoUpdateUrl" = "IP 自動更新リンク"
+"smartdnsRegisterSuccess" = "Smart DNS 用に IP を登録しました。"
+"smartdnsRemoveSuccess" = "IP を削除しました。"
+"smartdnsIpLimitReached" = "同時登録 IP 数の上限に達しました。"
 
 [menu]
 "navigation" = "メインナビゲーション"
@@ -266,6 +276,7 @@
 "customGeoErrUpdateAllIncomplete" = "カスタム geo ソースの 1 件以上を更新できませんでした"
 
 [pages.inbounds]
+"smartdnsIpLimitReached" = "このクライアントの同時登録 IP 数の上限に達しました。"
 "inboundMembership" = "Inbounds"
 "inboundMembershipDesc" = "The inbounds this one account is served on. It keeps the same email, the same traffic allowance and the same expiry on every one of them. Unticking an inbound removes the account from it. The inbound this form was opened from stays ticked."
 "selectAllInbounds" = "Select all"

@@ -1,0 +1,103 @@
+{{define "modals/smartdnsIpsModal"}}
+<a-modal id="smartdns-ips-modal" v-model="smartdnsIpsModal.visible" :title="smartdnsIpsModal.title"
+  :class="themeSwitcher.currentTheme" :footer="null" width="560px">
+  <a-spin :spinning="smartdnsIpsModal.loading">
+    <div style="display:flex; gap:8px; margin-bottom:14px;">
+      <a-input v-model.trim="smartdnsIpsModal.newIp" placeholder="e.g. 203.0.113.10"></a-input>
+      <a-button type="primary" icon="plus" :disabled="!smartdnsIpsModal.newIp" @click="addIp">
+        {{ i18n "add" }}
+      </a-button>
+    </div>
+    <a-empty v-if="!smartdnsIpsModal.loading && smartdnsIpsModal.ips.length === 0"
+      description="No registered SmartDNS client IPs yet."></a-empty>
+    <div v-else style="display:flex; flex-direction:column; gap:8px;">
+      <div v-for="row in smartdnsIpsModal.ips" :key="row.id"
+        style="display:flex; align-items:center; justify-content:space-between; padding:8px 12px; border:1px solid var(--border); border-radius:6px;">
+        <div>
+          <a-tag color="blue">[[ row.ip ]]</a-tag>
+          <span style="font-size:12px; opacity:0.8;">[[ row.source || 'manual' ]]</span>
+          <div v-if="row.lastSeenAt" style="font-size:11px; opacity:0.65;">
+            Last seen: [[ IntlUtil.formatDate(row.lastSeenAt) ]]
+          </div>
+        </div>
+        <a-popconfirm title='{{ i18n "delete"}}?' @confirm="delIp(row.id)"
+          ok-text='{{ i18n "delete"}}' ok-type="danger" cancel-text='{{ i18n "cancel"}}'>
+          <a-button type="danger" size="small" icon="delete"></a-button>
+        </a-popconfirm>
+      </div>
+    </div>
+  </a-spin>
+</a-modal>
+
+<script>
+  const smartdnsIpsModal = {
+    visible: false,
+    loading: false,
+    title: 'Smart DNS Client IPs',
+    dbInboundId: 0,
+    email: '',
+    newIp: '',
+    ips: [],
+    show(dbInboundId, client) {
+      this.dbInboundId = dbInboundId;
+      this.email = (client && client.email) || '';
+      this.title = 'Smart DNS IPs' + (this.email ? ' - ' + this.email : '');
+      this.newIp = '';
+      this.ips = [];
+      this.visible = true;
+      smartdnsIpsModalApp.fetchIps();
+    },
+  };
+
+  const smartdnsIpsModalApp = new Vue({
+    delimiters: ['[[', ']]'],
+    el: '#smartdns-ips-modal',
+    data: {
+      themeSwitcher,
+      smartdnsIpsModal,
+    },
+    methods: {
+      async fetchIps() {
+        smartdnsIpsModal.loading = true;
+        try {
+          const msg = await HttpUtil.get('/panel/api/inbounds/smartdns/' + smartdnsIpsModal.dbInboundId + '/ips', {
+            email: smartdnsIpsModal.email,
+          });
+          smartdnsIpsModal.ips = (msg && msg.success && Array.isArray(msg.obj)) ? msg.obj : [];
+        } catch (e) {
+          smartdnsIpsModal.ips = [];
+        } finally {
+          smartdnsIpsModal.loading = false;
+        }
+      },
+      async addIp() {
+        if (!smartdnsIpsModal.newIp) return;
+        smartdnsIpsModal.loading = true;
+        try {
+          const msg = await HttpUtil.post('/panel/api/inbounds/smartdns/' + smartdnsIpsModal.dbInboundId + '/ips/add', {
+            email: smartdnsIpsModal.email,
+            ip: smartdnsIpsModal.newIp,
+          });
+          if (msg && msg.success) {
+            smartdnsIpsModal.newIp = '';
+            await this.fetchIps();
+          }
+        } finally {
+          smartdnsIpsModal.loading = false;
+        }
+      },
+      async delIp(ipId) {
+        smartdnsIpsModal.loading = true;
+        try {
+          const msg = await HttpUtil.post('/panel/api/inbounds/smartdns/ips/' + ipId + '/del');
+          if (msg && msg.success) {
+            await this.fetchIps();
+          }
+        } finally {
+          smartdnsIpsModal.loading = false;
+        }
+      },
+    },
+  });
+</script>
+{{end}}

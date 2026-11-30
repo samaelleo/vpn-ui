@@ -217,6 +217,10 @@ var coreCatalog = []coreSpec{
 		desc: "SSH tunnel gateway, served by the panel itself", builtin: true,
 	},
 	{
+		name: "smartdns", title: "Smart DNS", backend: "Built-in (vpn-ui)",
+		desc: "Smart DNS gateway (DNS / DoT / DoH + SNI proxy), served by the panel itself", builtin: true,
+	},
+	{
 		name: "xray", title: "Xray", backend: "Xray-core",
 		desc: "The Xray data plane every other core routes through", builtin: true,
 	},

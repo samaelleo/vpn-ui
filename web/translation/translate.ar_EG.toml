@@ -90,6 +90,16 @@
 "inactive" = "غير نشط"
 "unlimited" = "غير محدود"
 "noExpiry" = "بدون انتهاء"
+"smartdnsTitle" = "بوابة Smart DNS"
+"smartdnsYourIp" = "عنوان IP الخاص بك"
+"smartdnsRegisteredTag" = "مسجل"
+"smartdnsNotRegisteredTag" = "غير مسجل"
+"smartdnsRegisterIpBtn" = "تسجيل عنوان IP الحالي"
+"smartdnsActiveIps" = "عناوين IP النشطة"
+"smartdnsAutoUpdateUrl" = "رابط التحديث التلقائي لعنوان IP"
+"smartdnsRegisterSuccess" = "تم تسجيل عنوان IP الخاص بك بنجاح."
+"smartdnsRemoveSuccess" = "تمت إزالة عنوان IP."
+"smartdnsIpLimitReached" = "تم الوصول إلى الحد الأقصى لعناوين IP المسجلة."
 
 [menu]
 "navigation" = "التنقل الرئيسي"
@@ -266,6 +276,7 @@
 "customGeoErrUpdateAllIncomplete" = "تعذر تحديث مصدر واحد أو أكثر من مصادر geo المخصصة"
 
 [pages.inbounds]
+"smartdnsIpLimitReached" = "تم الوصول إلى الحد الأقصى لعناوين IP لهذا العميل."
 "inboundMembership" = "Inbounds"
 "inboundMembershipDesc" = "The inbounds this one account is served on. It keeps the same email, the same traffic allowance and the same expiry on every one of them. Unticking an inbound removes the account from it. The inbound this form was opened from stays ticked."
 "selectAllInbounds" = "Select all"

@@ -106,6 +106,19 @@
     return 'Link ' + (idx + 1);
   }
 
+  const smartDnsEl = document.getElementById('smartdns-data');
+  let initialSmartDns = null;
+  if (smartDnsEl && smartDnsEl.textContent && smartDnsEl.textContent.trim()) {
+    try { initialSmartDns = JSON.parse(smartDnsEl.textContent.trim()); } catch (e) { initialSmartDns = null; }
+  }
+  const dnsBaseUrl = (el.getAttribute('data-dns-base-url') || data.subUrl || '').replace(/\/+$/, '');
+  const dnsMsgs = {
+    ok: el.getAttribute('data-msg-dns-ok') || 'IP registered successfully',
+    removed: el.getAttribute('data-msg-dns-removed') || 'IP removed',
+    limit: el.getAttribute('data-msg-dns-limit') || 'IP limit reached',
+    err: el.getAttribute('data-msg-dns-err') || 'Operation failed',
+  };
+
   const app = new Vue({
     delimiters: ['[[', ']]'],
     el: '#app',
@@ -113,6 +126,8 @@
       themeSwitcher,
       app: data,
       links: rawLinks,
+      smartDns: initialSmartDns,
+      dnsLoading: false,
       lang: '',
       viewportWidth: (typeof window !== 'undefined' ? window.innerWidth : 1024),
     },
@@ -182,6 +197,47 @@
       linkName,
       i18nLabel(key) {
         return '{{ i18n "' + key + '" }}';
+      },
+      async registerCurrentIp() {
+        if (!dnsBaseUrl) return;
+        this.dnsLoading = true;
+        try {
+          const resp = await fetch(dnsBaseUrl + '/dns/register', { method: 'POST', headers: { 'Accept': 'application/json' } });
+          const body = await resp.json();
+          if (body && body.success) {
+            if (body.obj) this.smartDns = body.obj;
+            Vue.prototype.$message.success(dnsMsgs.ok);
+          } else {
+            const msg = (body && body.code === 'ip_limit_reached') ? dnsMsgs.limit : ((body && body.msg) || dnsMsgs.err);
+            Vue.prototype.$message.error(msg);
+          }
+        } catch (e) {
+          Vue.prototype.$message.error(dnsMsgs.err);
+        } finally {
+          this.dnsLoading = false;
+        }
+      },
+      async removeRegisteredIp(ip) {
+        if (!dnsBaseUrl || !ip) return;
+        this.dnsLoading = true;
+        try {
+          const resp = await fetch(dnsBaseUrl + '/dns/remove', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            body: JSON.stringify({ ip }),
+          });
+          const body = await resp.json();
+          if (body && body.success) {
+            if (body.obj) this.smartDns = body.obj;
+            Vue.prototype.$message.success(dnsMsgs.removed);
+          } else {
+            Vue.prototype.$message.error((body && body.msg) || dnsMsgs.err);
+          }
+        } catch (e) {
+          Vue.prototype.$message.error(dnsMsgs.err);
+        } finally {
+          this.dnsLoading = false;
+        }
       },
     },
   });

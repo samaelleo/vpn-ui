@@ -59,6 +59,7 @@ const AccountExport = {
         const isGre = (proto === Protocols.GRE);
         const isMtproto = (proto === Protocols.MTPROTO);
         const isSsh = (proto === Protocols.SSH);
+        const isSmartDns = (proto === Protocols.SMARTDNS);
         const isNaive = (proto === Protocols.NAIVE);
         // MTProto has no username (identity = email, the wg-c model) and no UUID; its
         // credential is the secret, which is already embedded in each link.
@@ -70,7 +71,7 @@ const AccountExport = {
         const username = vpnUserPass ? (client.id || client.email || '')
           : isNaive ? (client.username || client.email || '')
           : (client.email || '');
-        const uuid = (!vpnUserPass && !isWgc && !isAwg && !isGre && !isMtproto && client.id
+        const uuid = (!vpnUserPass && !isWgc && !isAwg && !isGre && !isMtproto && !isSmartDns && client.id
           && client.id !== client.password && client.id !== client.email) ? client.id : '';
 
         // IKEv2 Remote ID / Server Identity: the exact value a client's "Remote ID" field
@@ -211,6 +212,23 @@ const AccountExport = {
           continue;
         }
 
+        if (isSmartDns) {
+          const eps = (inbound.settings && Array.isArray(inbound.settings.externalProxy))
+            ? inbound.settings.externalProxy.filter(e => e && String(e.dest || '').trim() !== '') : [];
+          if (eps.length) {
+            for (const ep of eps) {
+              cards.push(Object.assign({}, base, {
+                server: ep.dest,
+                port: String(ep.port || inbound.port),
+                remark: base.remark + (ep.remark ? ' (' + ep.remark + ')' : ''),
+              }));
+            }
+            continue;
+          }
+          cards.push(base);
+          continue;
+        }
+
         // SSH: fetch the ssh:// share link (one per endpoint) for the QR while keeping
         // the server/port/user/pass rows. The backend builds the link so the modal QR
         // and this export stay identical.
@@ -291,7 +309,7 @@ const AccountExport = {
     return p === Protocols.L2TP || p === Protocols.PPTP || p === Protocols.OPENVPN
       || p === Protocols.OPENCONNECT || p === Protocols.SSTP || p === Protocols.IKEV2
       || p === Protocols.WGC || p === Protocols.AWG || p === Protocols.GRE
-      || p === Protocols.MTPROTO || p === Protocols.SSH;
+      || p === Protocols.MTPROTO || p === Protocols.SSH || p === Protocols.SMARTDNS;
   },
 
   // _protocolLabel is the human display name shown in the TXT/PDF. The VPN protocols
@@ -326,6 +344,7 @@ const AccountExport = {
         return s.allowRaw ? 'GRE/IPsec (raw allowed)' : 'GRE/IPsec';
       }
       case Protocols.SSH: return 'SSH';
+      case Protocols.SMARTDNS: return 'Smart DNS';
       case Protocols.MTPROTO: return 'MTProto'; // mode appended per-card in buildCards
       // Xray-native, so _isVpnProto is false and _network still appends the
       // transport suffix; these cases only replace the uppercased slug
@@ -366,6 +385,14 @@ const AccountExport = {
       const parts = [];
       if (s.udpEnable) parts.push('UDP ' + (inbound.port));
       if (s.tcpEnable) parts.push('TCP ' + (s.separatePorts ? (s.tcpPort || 443) : inbound.port));
+      return parts.join('  ') || String(inbound.port);
+    }
+    if ((dbInbound.protocol || '').toLowerCase() === Protocols.SMARTDNS) {
+      const s = inbound.settings || {};
+      const parts = [];
+      if (s.dnsEnable) parts.push('DNS ' + (inbound.port || 53));
+      if (s.dotEnable) parts.push('DoT ' + (s.dotPort || 853));
+      if (s.dohEnable) parts.push('DoH ' + (s.dohPort || 8053));
       return parts.join('  ') || String(inbound.port);
     }
     return String(inbound.port);
@@ -445,7 +472,9 @@ const AccountExport = {
   // tied to an account. Only eap-mschapv2 (the default) actually authenticates with
   // this id/password via RADIUS, so it is the one mode that keeps the rows.
   _hideUserPass(dbInbound, inbound) {
-    if ((dbInbound.protocol || '').toLowerCase() !== Protocols.IKEV2) return false;
+    const proto = (dbInbound.protocol || '').toLowerCase();
+    if (proto === Protocols.SMARTDNS) return true;
+    if (proto !== Protocols.IKEV2) return false;
     const mode = inbound.settings && inbound.settings.authMode;
     return mode === 'psk' || mode === 'eap-tls';
   },

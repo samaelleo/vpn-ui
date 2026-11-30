@@ -90,6 +90,16 @@
 "inactive" = "停用"
 "unlimited" = "无限制"
 "noExpiry" = "无到期"
+"smartdnsTitle" = "Smart DNS 网关"
+"smartdnsYourIp" = "您的 IP"
+"smartdnsRegisteredTag" = "已注册"
+"smartdnsNotRegisteredTag" = "未注册"
+"smartdnsRegisterIpBtn" = "注册当前 IP"
+"smartdnsActiveIps" = "已激活 IP"
+"smartdnsAutoUpdateUrl" = "IP 自动更新链接"
+"smartdnsRegisterSuccess" = "您的 IP 已成功注册到 Smart DNS。"
+"smartdnsRemoveSuccess" = "IP 已移除。"
+"smartdnsIpLimitReached" = "已达到最大同时注册 IP 数量限制。"
 
 [menu]
 "navigation" = "主导航"
@@ -266,6 +276,7 @@
 "customGeoErrUpdateAllIncomplete" = "有一个或多个自定义 geo 源更新失败"
 
 [pages.inbounds]
+"smartdnsIpLimitReached" = "该客户端已达到最大同时注册 IP 数量限制。"
 "inboundMembership" = "Inbounds"
 "inboundMembershipDesc" = "The inbounds this one account is served on. It keeps the same email, the same traffic allowance and the same expiry on every one of them. Unticking an inbound removes the account from it. The inbound this form was opened from stays ticked."
 "selectAllInbounds" = "Select all"

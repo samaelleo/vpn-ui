@@ -90,6 +90,16 @@
 "inactive" = "Nonaktif"
 "unlimited" = "Tanpa batas"
 "noExpiry" = "Tanpa kedaluwarsa"
+"smartdnsTitle" = "Gateway Smart DNS"
+"smartdnsYourIp" = "IP Anda"
+"smartdnsRegisteredTag" = "Terdaftar"
+"smartdnsNotRegisteredTag" = "Belum terdaftar"
+"smartdnsRegisterIpBtn" = "Daftarkan IP Saya Sekarang"
+"smartdnsActiveIps" = "IP Aktif"
+"smartdnsAutoUpdateUrl" = "Tautan Pembaruan IP Otomatis"
+"smartdnsRegisterSuccess" = "IP Anda telah terdaftar untuk Smart DNS."
+"smartdnsRemoveSuccess" = "IP dihapus."
+"smartdnsIpLimitReached" = "Batas maksimum IP terdaftar telah tercapai."
 
 [menu]
 "navigation" = "Navigasi utama"
@@ -266,6 +276,7 @@
 "customGeoErrUpdateAllIncomplete" = "Satu atau lebih sumber geo kustom gagal diperbarui"
 
 [pages.inbounds]
+"smartdnsIpLimitReached" = "Batas maksimum IP terdaftar bersamaan untuk klien ini telah tercapai."
 "inboundMembership" = "Inbounds"
 "inboundMembershipDesc" = "The inbounds this one account is served on. It keeps the same email, the same traffic allowance and the same expiry on every one of them. Unticking an inbound removes the account from it. The inbound this form was opened from stays ticked."
 "selectAllInbounds" = "Select all"

@@ -2,6 +2,7 @@ package controller
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -32,8 +33,9 @@ type InboundController struct {
 	wgcService     service.WgcService
 	awgService     service.AwgService
 	greService     service.GreService
-	mtprotoService service.MtprotoService
-	sshService     service.SshService
+	mtprotoService  service.MtprotoService
+	sshService      service.SshService
+	smartDnsService service.SmartDnsService
 }
 
 // NewInboundController creates a new InboundController and sets up its routes.
@@ -154,6 +156,12 @@ func (a *InboundController) initRouter(g *gin.RouterGroup) {
 	// structurally rather than by a check that could be forgotten.
 	g.GET("/:id/addressing", read, owns, a.getInboundAddressing)
 	g.GET("/pools", requirePerm(model.PermCreateInbound), a.getVpnPools)
+
+	g.GET("/smartdns/presets", read, a.getSmartDnsPresets)
+	g.GET("/smartdns/meta", read, a.getSmartDnsMeta)
+	g.GET("/smartdns/:id/ips", read, owns, a.getSmartDnsClientIPs)
+	g.POST("/smartdns/:id/ips/add", requirePerm(model.PermEditClient), owns, a.addSmartDnsClientIP)
+	g.POST("/smartdns/ips/:ipId/del", requirePerm(model.PermEditClient), a.delSmartDnsClientIP)
 }
 
 // onL2tpChanged regenerates L2TP configs and restarts services when an L2TP inbound is modified.
@@ -362,6 +370,21 @@ func (a *InboundController) sshChanged(clientOnly bool) {
 	a.sshService.KillDisabledSessions()
 	// The paired socks inbound (its account list and this inbound's routing tag) is
 	// built from the SSH settings, so Xray must pick the change up.
+	a.xrayService.SetToNeedRestart()
+}
+
+func (a *InboundController) onSmartDnsChanged()       { a.smartDnsChanged(false) }
+func (a *InboundController) onSmartDnsClientChanged() { a.smartDnsChanged(true) }
+func (a *InboundController) smartDnsChanged(clientOnly bool) {
+	if err := a.smartDnsService.RestartServices(); err != nil {
+		logger.Warning("SmartDNS: service restart failed:", err)
+	}
+	a.smartDnsService.EnforceExpiredAndDisabled()
+	if !clientOnly {
+		if err := a.smartDnsService.SetupRouting(); err != nil {
+			logger.Warning("SmartDNS: routing setup failed:", err)
+		}
+	}
 	a.xrayService.SetToNeedRestart()
 }
 
@@ -706,6 +729,8 @@ func (a *InboundController) addInbound(c *gin.Context) {
 		a.onMtprotoChanged()
 	} else if inbound.Protocol == model.SSH {
 		a.onSshChanged()
+	} else if inbound.Protocol == model.SMARTDNS {
+		a.onSmartDnsChanged()
 	} else if inbound.Protocol == model.WireGuard {
 		// Xray-native, so it still wants the restart below, but its peers are built
 		// from key material that has to exist first.
@@ -791,6 +816,8 @@ func (a *InboundController) delInbound(c *gin.Context) {
 		a.onMtprotoChanged()
 	} else if oldInbound != nil && oldInbound.Protocol == model.SSH {
 		a.onSshChanged()
+	} else if oldInbound != nil && oldInbound.Protocol == model.SMARTDNS {
+		a.onSmartDnsChanged()
 	} else if oldInbound != nil && oldInbound.Protocol == model.WireGuard {
 		// Xray-native, so it still wants the restart below, but its peers are built
 		// from key material that has to exist first.
@@ -891,6 +918,8 @@ func (a *InboundController) updateInbound(c *gin.Context) {
 		a.onMtprotoChanged()
 	} else if inbound.Protocol == model.SSH {
 		a.onSshChanged()
+	} else if inbound.Protocol == model.SMARTDNS {
+		a.onSmartDnsChanged()
 	} else if inbound.Protocol == model.WireGuard {
 		// Xray-native, so it still wants the restart below, but its peers are built
 		// from key material that has to exist first.
@@ -1322,6 +1351,8 @@ func (a *InboundController) delInboundClient(c *gin.Context) {
 		a.onMtprotoChanged()
 	} else if oldInbound != nil && oldInbound.Protocol == model.SSH {
 		a.onSshChanged()
+	} else if oldInbound != nil && oldInbound.Protocol == model.SMARTDNS {
+		a.onSmartDnsChanged()
 	} else if oldInbound != nil && oldInbound.Protocol == model.WireGuard {
 		// Xray-native, so it still wants the restart below, but its peers are built
 		// from key material that has to exist first.
@@ -1625,6 +1656,8 @@ func (a *InboundController) bulkUpdateClients(c *gin.Context) {
 			a.onMtprotoClientChanged()
 		case string(model.SSH):
 			a.onSshClientChanged()
+		case string(model.SMARTDNS):
+			a.onSmartDnsClientChanged()
 		default:
 			xrayRestart = true
 		}
@@ -1939,6 +1972,7 @@ func (a *InboundController) resetClientTraffic(c *gin.Context) {
 	a.onAwgClientChanged()
 	a.onMtprotoClientChanged()
 	a.onSshClientChanged()
+	a.onSmartDnsClientChanged()
 }
 
 // setMembershipEnable switches one account on or off on ONE inbound, leaving every
@@ -2014,6 +2048,7 @@ func (a *InboundController) resetAllTraffics(c *gin.Context) {
 	a.onAwgClientChanged()
 	a.onMtprotoClientChanged()
 	a.onSshClientChanged()
+	a.onSmartDnsClientChanged()
 }
 
 // resetAllClientTraffics resets traffic counters for all clients in a specific inbound.
@@ -2049,6 +2084,7 @@ func (a *InboundController) resetAllClientTraffics(c *gin.Context) {
 	a.onAwgClientChanged()
 	a.onMtprotoClientChanged()
 	a.onSshClientChanged()
+	a.onSmartDnsClientChanged()
 }
 
 // importInbound imports an inbound configuration from provided data.
@@ -3036,6 +3072,8 @@ func (a *InboundController) reconcileForInbounds(inboundIds []int, needRestart b
 			a.onMtprotoClientChanged()
 		case model.SSH:
 			a.onSshClientChanged()
+		case model.SMARTDNS:
+			a.onSmartDnsClientChanged()
 		case model.WireGuard:
 			// Xray-native, so it needs the core restarted like every other default
 			// case below, but its peers do not exist until the keys and tunnel
@@ -3256,4 +3294,86 @@ var errNoInboundNotYours = fmt.Errorf(
 func (a *InboundController) callerMayLeaveAccountUnserved(c *gin.Context) bool {
 	user := session.GetLoginUser(c)
 	return user != nil && user.IsSuperAdmin
+}
+
+func (a *InboundController) getSmartDnsPresets(c *gin.Context) {
+	jsonObj(c, service.GetSmartDnsPresets(), nil)
+}
+
+func (a *InboundController) getSmartDnsMeta(c *gin.Context) {
+	var outbounds []string
+	var settingSvc service.SettingService
+	if tpl, err := settingSvc.GetXrayConfigTemplate(); err == nil && tpl != "" {
+		var parsed struct {
+			Outbounds []struct {
+				Tag string `json:"tag"`
+			} `json:"outbounds"`
+		}
+		if json.Unmarshal([]byte(tpl), &parsed) == nil {
+			for _, ob := range parsed.Outbounds {
+				t := strings.TrimSpace(ob.Tag)
+				if t != "" && t != "direct" && t != "blocked" {
+					outbounds = append(outbounds, t)
+				}
+			}
+		}
+	}
+	jsonObj(c, map[string]any{
+		"presets":   service.GetSmartDnsPresets(),
+		"outbounds": outbounds,
+	}, nil)
+}
+
+func (a *InboundController) getSmartDnsClientIPs(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		jsonMsg(c, "Invalid inbound ID", err)
+		return
+	}
+	ips, err := a.smartDnsService.AdminListClientIPs(id, c.Query("email"))
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		return
+	}
+	jsonObj(c, ips, nil)
+}
+
+func (a *InboundController) addSmartDnsClientIP(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		jsonMsg(c, "Invalid inbound ID", err)
+		return
+	}
+	var body struct {
+		Email string `json:"email" form:"email"`
+		IP    string `json:"ip" form:"ip"`
+	}
+	if err := c.ShouldBind(&body); err != nil {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		return
+	}
+	rec, err := a.smartDnsService.RegisterClientIPForAccount(id, body.Email, body.IP, "manual", c.Request.UserAgent())
+	if err != nil {
+		if errors.Is(err, service.ErrSmartDnsIpLimitReached) {
+			jsonMsg(c, I18nWeb(c, "pages.inbounds.smartdnsIpLimitReached"), err)
+			return
+		}
+		jsonMsg(c, err.Error(), err)
+		return
+	}
+	jsonObj(c, rec, nil)
+}
+
+func (a *InboundController) delSmartDnsClientIP(c *gin.Context) {
+	ipId, err := strconv.Atoi(c.Param("ipId"))
+	if err != nil {
+		jsonMsg(c, "Invalid IP record ID", err)
+		return
+	}
+	err = a.smartDnsService.AdminDeleteClientIP(ipId)
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		return
+	}
+	jsonMsg(c, I18nWeb(c, "deleteSuccess"), nil)
 }

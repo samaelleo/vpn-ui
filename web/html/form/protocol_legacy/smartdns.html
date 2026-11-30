@@ -1,0 +1,224 @@
+{{/*
+  The smartdns inbound form kept whole for the old dialog (legacyInboundForm).
+  Must expose the exact same bindings as web/html/form/protocol/smartdns.html
+  (checked by TestLegacyInboundFormsCarryEveryField).
+*/}}
+{{define "form/legacy/smartdns"}}
+<a-form
+    :colon="false"
+    :label-col="{ md: {span:8} }"
+    :wrapper-col="{ md: {span:14} }"
+>
+    <a-divider>DNS Listeners</a-divider>
+    <a-form-item label="Plain DNS (UDP/TCP)">
+        <a-switch v-model="inbound.settings.dnsEnable"></a-switch>
+    </a-form-item>
+    <a-form-item label="DNS-over-TLS (DoT)">
+        <a-switch v-model="inbound.settings.dotEnable"></a-switch>
+        <a-input-number
+            v-if="inbound.settings.dotEnable"
+            v-model.number="inbound.settings.dotPort"
+            :min="1" :max="65535" :step="1" :precision="0"
+            style="width: 100px; margin-left: 10px"
+        ></a-input-number>
+    </a-form-item>
+    <a-form-item label="DNS-over-HTTPS (DoH)">
+        <a-switch v-model="inbound.settings.dohEnable"></a-switch>
+        <a-input-number
+            v-if="inbound.settings.dohEnable"
+            v-model.number="inbound.settings.dohPort"
+            :min="1" :max="65535" :step="1" :precision="0"
+            style="width: 100px; margin-left: 10px"
+        ></a-input-number>
+    </a-form-item>
+    <template v-if="inbound.settings.dohEnable">
+        <a-form-item label="DoH Direct TLS">
+            <a-tooltip title="Off = plain HTTP on localhost/Docker bridge for NPM reverse proxy. On = direct HTTPS listener.">
+                <a-switch v-model="inbound.settings.dohTls"></a-switch>
+            </a-tooltip>
+        </a-form-item>
+        <a-form-item label="DoH Domain (NPM)">
+            <a-input
+                v-model.trim="inbound.settings.dohDomain"
+                placeholder="dns.example.com (optional)"
+            ></a-input>
+        </a-form-item>
+    </template>
+
+    <a-divider>Routing &amp; Resolution</a-divider>
+    <a-form-item>
+        <template slot="label">
+            <a-tooltip title="Xray outbound tag that receives matched SmartDNS HTTP/HTTPS traffic. Specific rules in Xray Routing still take priority.">
+                Outbound Tag <a-icon type="question-circle"></a-icon>
+            </a-tooltip>
+        </template>
+        <a-select
+            v-model="inbound.settings.outboundTag"
+            allow-clear
+            show-search
+            placeholder="direct (default)"
+            :dropdown-class-name="themeSwitcher.currentTheme"
+        >
+            <a-select-option value="">direct (default)</a-select-option>
+            <a-select-option v-for="tag in smartDnsOutbounds" :key="tag" :value="tag">[[ tag ]]</a-select-option>
+        </a-select>
+    </a-form-item>
+    <a-form-item>
+        <template slot="label">
+            <a-tooltip title="IPv4 returned for matched domains. Leave blank to auto-detect server IP (or External Proxy IP).">
+                Reply IPv4 <a-icon type="question-circle"></a-icon>
+            </a-tooltip>
+        </template>
+        <a-input
+            v-model.trim="inbound.settings.replyIp"
+            placeholder="Auto-detect server IP"
+        ></a-input>
+    </a-form-item>
+    <a-form-item label="Upstream DNS">
+        <a-input
+            v-model.trim="inbound.settings.upstream"
+            placeholder="1.1.1.1:53,8.8.8.8:53"
+        ></a-input>
+    </a-form-item>
+
+    <a-divider>Domain Rules</a-divider>
+    <a-form-item label="Domain Presets">
+        <a-checkbox-group v-model="inbound.settings.presets" style="display:flex; flex-direction:column; gap:4px;">
+            <a-checkbox v-for="p in smartDnsPresetOptions" :key="p.id" :value="p.id">
+                [[ p.name ]]
+            </a-checkbox>
+        </a-checkbox-group>
+    </a-form-item>
+    <a-form-item>
+        <template slot="label">
+            <a-tooltip title="One rule per line or comma-separated: example.com, *.domain.com, geosite:openai, regexp:...">
+                Custom Domains <a-icon type="question-circle"></a-icon>
+            </a-tooltip>
+        </template>
+        <a-textarea
+            v-model="smartDnsDomainsText"
+            :rows="3"
+            placeholder="chatgpt.com&#10;*.openai.com&#10;geosite:openai"
+        ></a-textarea>
+    </a-form-item>
+    <a-form-item>
+        <template slot="label">
+            <a-tooltip title="Domains never spoofed by SmartDNS (bypassed straight to upstream DNS and direct routing).">
+                Bypass Domains <a-icon type="question-circle"></a-icon>
+            </a-tooltip>
+        </template>
+        <a-textarea
+            v-model="smartDnsBypassText"
+            :rows="2"
+            placeholder="ext:geosite_IR.dat:ir&#10;*.ir"
+        ></a-textarea>
+    </a-form-item>
+    <a-form-item label="Proxy Ports">
+        <a-input
+            v-model="smartDnsProxyPortsText"
+            placeholder="80, 443"
+        ></a-input>
+    </a-form-item>
+
+    <template v-if="inbound.settings.dotEnable || (inbound.settings.dohEnable && inbound.settings.dohTls)">
+        <a-divider>DoT / DoH TLS Certificate</a-divider>
+        <a-form-item label="Certificate Source">
+            <a-radio-group v-model="inbound.settings.tlsUseFile" button-style="solid">
+                <a-radio-button :value="true">Path</a-radio-button>
+                <a-radio-button :value="false">Content</a-radio-button>
+            </a-radio-group>
+        </a-form-item>
+        <a-form-item v-if="sslCertChoices().length" label='{{ i18n "pages.inbounds.useManagedCert" }}'>
+            <a-select :value="sslCertSelectedSettings()" @change="applyManagedCertSettings"
+                :dropdown-class-name="themeSwitcher.currentTheme">
+                <a-select-option :value="''">{{ i18n "none" }}</a-select-option>
+                <a-select-option v-for="c in sslCertChoices()" :key="c.profile" :value="c.profile">
+                    [[ c.label ]]<span v-if="c.expired"> &middot; {{ i18n "pages.settings.ssl.expired" }}</span><span
+                        v-else-if="c.selfSigned"> &middot; {{ i18n "pages.settings.ssl.selfSigned" }}</span>
+                </a-select-option>
+            </a-select>
+        </a-form-item>
+        <template v-if="inbound.settings.tlsUseFile">
+            <a-form-item label="Certificate Path">
+                <a-input v-model.trim="inbound.settings.certificateFile" placeholder="/path/to/fullchain.pem">
+                    <template slot="addonAfter">
+                        <a-tooltip title="Use the panel's TLS certificate paths">
+                            <a-icon type="import" @click="ocservSetDefaultCert"></a-icon>
+                        </a-tooltip>
+                    </template>
+                </a-input>
+            </a-form-item>
+            <a-form-item label="Key Path">
+                <a-input v-model.trim="inbound.settings.keyFile" placeholder="/path/to/privkey.pem"></a-input>
+            </a-form-item>
+        </template>
+        <template v-else>
+            <a-form-item label="Server Certificate">
+                <a-textarea v-model="inbound.settings.certificate" :rows="3" placeholder="-----BEGIN CERTIFICATE-----"></a-textarea>
+            </a-form-item>
+            <a-form-item label="Server Key">
+                <a-textarea v-model="inbound.settings.key" :rows="3" placeholder="-----BEGIN EC PRIVATE KEY-----"></a-textarea>
+            </a-form-item>
+        </template>
+    </template>
+
+    <a-divider>Access Controls</a-divider>
+    <a-form-item>
+        <template slot="label">
+            <a-tooltip title="Expire inactive registered client IPs automatically after N hours. 0 = keep until quota/expiry or manual delete.">
+                IP Expiry (Hours) <a-icon type="question-circle"></a-icon>
+            </a-tooltip>
+        </template>
+        <a-input-number
+            :value="inbound.settings.ipTtlHours"
+            @change="inbound.settings.ipTtlHours = Math.max(0, Math.floor($event || 0))"
+            :min="0" :max="8760" :step="1" :precision="0" style="width: 110px"
+        ></a-input-number>
+    </a-form-item>
+    <a-form-item>
+        <template slot="label">
+            <a-tooltip title="Automatically register or refresh the user's real client IP when they query via authenticated DoH (/dns-query/<subId>).">
+                Auto-Register on DoH <a-icon type="question-circle"></a-icon>
+            </a-tooltip>
+        </template>
+        <a-switch v-model="inbound.settings.autoRegisterDoh"></a-switch>
+    </a-form-item>
+    <a-form-item>
+        <template slot="label">
+            <a-tooltip title="Allow non-registered IPs to use Plain DNS / DoT as an ordinary passthrough resolver (never exposes SmartDNS spoofing or TPROXY). Off = REFUSED for unknown IPs.">
+                Public DNS Passthrough <a-icon type="question-circle"></a-icon>
+            </a-tooltip>
+        </template>
+        <a-switch v-model="inbound.settings.allowPublicDns"></a-switch>
+    </a-form-item>
+
+    <a-divider>External Proxy</a-divider>
+    <a-form-item>
+        <template slot="label">
+            <a-tooltip title="Relay host/subdomain advertised to subscribers and used as fallback DNS answer IP when Reply IPv4 is blank.">
+                External Proxy <a-icon type="question-circle"></a-icon>
+            </a-tooltip>
+        </template>
+        <a-switch v-model="vpnExternalProxy"></a-switch>
+        <a-button
+            icon="plus"
+            v-if="vpnExternalProxy"
+            type="primary"
+            :style="{ marginLeft: '10px' }"
+            size="small"
+            @click="inbound.settings.externalProxy.push({dest: '', port: inbound.port, remark: ''})"
+        ></a-button>
+    </a-form-item>
+    <a-input-group
+        :style="{ margin: '8px 0' }"
+        compact
+        v-for="(row, index) in inbound.settings.externalProxy"
+        :key="index"
+    >
+        <a-input :style="{ width: '45%' }" v-model.trim="row.dest" placeholder='{{ i18n "host" }}'></a-input>
+        <a-input-number :style="{ width: '20%' }" v-model.number="row.port" :min="1" :max="65535" placeholder='{{ i18n "port" }}'></a-input-number>
+        <a-input :style="{ width: '25%' }" v-model.trim="row.remark" placeholder='{{ i18n "remark" }}'></a-input>
+        <a-button icon="minus" type="danger" :style="{ width: '10%' }" @click="inbound.settings.externalProxy.splice(index, 1)"></a-button>
+    </a-input-group>
+</a-form>
+{{end}}

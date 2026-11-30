@@ -65,6 +65,7 @@ var protocolSettingValidators = map[model.Protocol]func(map[string]any) error{
 	model.GRE:         validateGreSettings,
 	model.MTPROTO:     validateMtprotoSettings,
 	model.SSH:         validateSshSettings,
+	model.SMARTDNS:    validateSmartDnsSettings,
 	model.ANYTLS:      validateAnytlsSettings,
 	model.TUIC:        validateTuicSettings,
 	model.NAIVE:       validateNaiveSettings,
@@ -369,6 +370,54 @@ func validateSshSettings(m map[string]any) error {
 	}
 	if _, _, err := optString(m, "hostKey"); err != nil {
 		return err
+	}
+	return checkExternalProxy(m)
+}
+
+func validateSmartDnsSettings(m map[string]any) error {
+	for _, key := range []string{"dnsEnable", "dotEnable", "dohEnable", "dohTls", "tlsUseFile", "allowPublicDns", "autoRegisterDoh"} {
+		if _, _, err := optBool(m, key); err != nil {
+			return err
+		}
+	}
+	if err := checkOptionalPort(m, "dotPort"); err != nil {
+		return err
+	}
+	if err := checkOptionalPort(m, "dohPort"); err != nil {
+		return err
+	}
+	if err := checkTlsCertFields(m); err != nil {
+		return err
+	}
+	if err := checkDNS(m, "replyIp"); err != nil {
+		return err
+	}
+	for _, key := range []string{"dohDomain", "upstream", "outboundTag"} {
+		if _, _, err := optString(m, key); err != nil {
+			return err
+		}
+	}
+	for _, key := range []string{"presets", "domains", "bypassDomains"} {
+		if _, _, err := optStrings(m, key); err != nil {
+			return err
+		}
+	}
+	if raw, present := m["proxyPorts"]; present && raw != nil {
+		list, ok := raw.([]any)
+		if !ok {
+			return common.NewError(`"proxyPorts" must be an array of port numbers`)
+		}
+		for i, item := range list {
+			f, ok := item.(float64)
+			if !ok || f != math.Trunc(f) || int(f) < 1 || int(f) > 65535 {
+				return common.NewErrorf(`"proxyPorts" entry %d must be a port between 1 and 65535`, i)
+			}
+		}
+	}
+	if ttl, present, err := optInt(m, "ipTtlHours"); err != nil {
+		return err
+	} else if present && ttl < 0 {
+		return common.NewErrorf(`"ipTtlHours" must be >= 0 (got %d)`, ttl)
 	}
 	return checkExternalProxy(m)
 }

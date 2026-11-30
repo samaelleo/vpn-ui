@@ -318,6 +318,7 @@
       <template v-if="inbound.protocol === Protocols.GRE">{{template "form/gre"}}</template>
       <template v-if="inbound.protocol === Protocols.MTPROTO">{{template "form/mtproto"}}</template>
       <template v-if="inbound.protocol === Protocols.SSH">{{template "form/ssh"}}</template>
+      <template v-if="inbound.protocol === Protocols.SMARTDNS">{{template "form/smartdns"}}</template>
       <template v-if="inbound.protocol === Protocols.HYSTERIA">{{template "form/hysteria"}}</template>
       <template v-if="inbound.protocol === Protocols.ANYTLS">{{template "form/anytls"}}</template>
       <template v-if="inbound.protocol === Protocols.TUIC">{{template "form/tuic"}}</template>
@@ -355,6 +356,7 @@
       <template v-if="inbound.protocol === Protocols.WGC">{{template "form/wgc/security"}}</template>
       <template v-if="inbound.protocol === Protocols.AWG">{{template "form/awg/security"}}</template>
       <template v-if="inbound.protocol === Protocols.GRE">{{template "form/gre/security"}}</template>
+      <template v-if="inbound.protocol === Protocols.SMARTDNS">{{template "form/smartdns/security"}}</template>
     </div>
 
     <!-- ============================ Network ============================= -->
@@ -467,6 +469,7 @@
       <template v-if="inbound.protocol === Protocols.GRE">{{template "form/gre/access"}}</template>
       <template v-if="inbound.protocol === Protocols.MTPROTO">{{template "form/mtproto/access"}}</template>
       <template v-if="inbound.protocol === Protocols.SSH">{{template "form/ssh/access"}}</template>
+      <template v-if="inbound.protocol === Protocols.SMARTDNS">{{template "form/smartdns/access"}}</template>
     </div>
 
     <!-- ============================= Quota ============================== -->
@@ -752,6 +755,7 @@
       <template v-if="inbound.protocol === Protocols.AWG">{{template "form/awg/reach"}}</template>
       <template v-if="inbound.protocol === Protocols.MTPROTO">{{template "form/mtproto/reach"}}</template>
       <template v-if="inbound.protocol === Protocols.SSH">{{template "form/ssh/reach"}}</template>
+      <template v-if="inbound.protocol === Protocols.SMARTDNS">{{template "form/smartdns/reach"}}</template>
     </div>
 
     <!-- ============================ Sniffing ============================ -->

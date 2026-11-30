@@ -90,6 +90,16 @@
 "inactive" = "غیرفعال"
 "unlimited" = "نامحدود"
 "noExpiry" = "بدون انقضا"
+"smartdnsTitle" = "سرویس Smart DNS"
+"smartdnsYourIp" = "آی‌پی فعلی شما"
+"smartdnsRegisteredTag" = "ثبت شده"
+"smartdnsNotRegisteredTag" = "ثبت نشده"
+"smartdnsRegisterIpBtn" = "ثبت آی‌پی فعلی من"
+"smartdnsActiveIps" = "آی‌پی‌های فعال"
+"smartdnsAutoUpdateUrl" = "لینک به‌روزرسانی خودکار آی‌پی"
+"smartdnsRegisterSuccess" = "آی‌پی شما با موفقیت برای Smart DNS ثبت شد."
+"smartdnsRemoveSuccess" = "آی‌پی حذف شد."
+"smartdnsIpLimitReached" = "سقف تعداد آی‌پی همزمان مجاز تکمیل شده است."
 
 [menu]
 "navigation" = "ناوبری اصلی"
@@ -266,6 +276,7 @@
 "customGeoErrUpdateAllIncomplete" = "به‌روزرسانی یک یا چند منبع geo سفارشی ناموفق بود"
 
 [pages.inbounds]
+"smartdnsIpLimitReached" = "سقف تعداد آی‌پی همزمان مجاز برای این کاربر تکمیل شده است."
 "inboundMembership" = "ورودی‌ها"
 "inboundMembershipDesc" = "ورودی‌هایی که این حساب روی آن‌ها سرویس می‌گیرد. روی همه آن‌ها همان ایمیل، همان حجم و همان تاریخ انقضا را دارد. برداشتن تیک یک ورودی، حساب را از آن ورودی حذف می‌کند. ورودی‌ای که این فرم از آن باز شده همیشه تیک‌خورده می‌ماند."
 "selectAllInbounds" = "انتخاب همه"

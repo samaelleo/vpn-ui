@@ -2,6 +2,7 @@ package sub
 
 import (
 	"net/url"
+	"os"
 	"strings"
 	"testing"
 
@@ -212,4 +213,21 @@ func TestMtprotoAndSshCarryNativeLinkPlusCard(t *testing.T) {
 		t.Fatalf("first line should be the Telegram link: %q", lines[0])
 	}
 	parseCard(t, lines[1])
+}
+
+func TestSmartDnsYieldsNoLinkAndIsInSubQuery(t *testing.T) {
+	s := cardService()
+	sd := credInbound(model.SMARTDNS, 53,
+		`{"clients":[{"email":"alice","enable":true,"subId":"sub-alice-1"}]}`)
+	sd.Remark = "smartdns-home"
+	if got := s.getLink(sd, "alice"); got != "" {
+		t.Fatalf("smartdns must produce no raw share link, got %q", got)
+	}
+	src, err := os.ReadFile("subService.go")
+	if err != nil {
+		t.Fatalf("read subService.go: %v", err)
+	}
+	if !strings.Contains(string(src), `'gre','smartdns','openvpn'`) {
+		t.Fatal("getInboundsBySubId SQL protocol IN clause must include 'smartdns'")
+	}
 }

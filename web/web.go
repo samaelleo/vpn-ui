@@ -117,6 +117,7 @@ type Server struct {
 	greService         service.GreService
 	mtprotoService     service.MtprotoService
 	sshService         service.SshService
+	smartDnsService    service.SmartDnsService
 	sshOutboundService service.SshOutboundService
 	vpnOutboundService service.VpnOutboundService
 	tgbotService       service.Tgbot
@@ -366,6 +367,7 @@ func (s *Server) startTask() {
 	s.greService.InitGre()
 	s.mtprotoService.InitMtproto()
 	s.sshService.InitSsh()
+	s.smartDnsService.InitSmartDns()
 	// BEFORE anything dials, which is why it is here and not beside InitVpnOutbound
 	// below. A carrier is a device plus a routing table, and whatever rides on it sends
 	// its first packet the moment it starts: the SSH manager dials as soon as its

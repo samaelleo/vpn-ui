@@ -90,6 +90,16 @@
 "inactive" = "Pasif"
 "unlimited" = "Sınırsız"
 "noExpiry" = "Süresiz"
+"smartdnsTitle" = "Smart DNS Ağ Geçidi"
+"smartdnsYourIp" = "IP Adresiniz"
+"smartdnsRegisteredTag" = "Kayıtlı"
+"smartdnsNotRegisteredTag" = "Kayıtlı değil"
+"smartdnsRegisterIpBtn" = "Mevcut IP Adresimi Kaydet"
+"smartdnsActiveIps" = "Aktif IP'ler"
+"smartdnsAutoUpdateUrl" = "Otomatik IP Güncelleme Bağlantısı"
+"smartdnsRegisterSuccess" = "IP adresiniz Smart DNS için kaydedildi."
+"smartdnsRemoveSuccess" = "IP silindi."
+"smartdnsIpLimitReached" = "Maksimum eşzamanlı kayıtlı IP sınırına ulaşıldı."
 
 [menu]
 "navigation" = "Ana gezinme"
@@ -266,6 +276,7 @@
 "customGeoErrUpdateAllIncomplete" = "Bir veya daha fazla özel geo kaynağı güncellenemedi"
 
 [pages.inbounds]
+"smartdnsIpLimitReached" = "Bu istemci için maksimum eşzamanlı IP sınırına ulaşıldı."
 "inboundMembership" = "Inbounds"
 "inboundMembershipDesc" = "The inbounds this one account is served on. It keeps the same email, the same traffic allowance and the same expiry on every one of them. Unticking an inbound removes the account from it. The inbound this form was opened from stays ticked."
 "selectAllInbounds" = "Select all"

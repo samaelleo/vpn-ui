@@ -90,6 +90,16 @@
 "inactive" = "Неактивна"
 "unlimited" = "Безліміт"
 "noExpiry" = "Без строку"
+"smartdnsTitle" = "Шлюз Smart DNS"
+"smartdnsYourIp" = "Ваш IP"
+"smartdnsRegisteredTag" = "Зареєстровано"
+"smartdnsNotRegisteredTag" = "Не зареєстровано"
+"smartdnsRegisterIpBtn" = "Зареєструвати поточний IP"
+"smartdnsActiveIps" = "Активні IP"
+"smartdnsAutoUpdateUrl" = "Посилання автооновлення IP"
+"smartdnsRegisterSuccess" = "Ваш IP зареєстровано для Smart DNS."
+"smartdnsRemoveSuccess" = "IP видалено."
+"smartdnsIpLimitReached" = "Досягнуто ліміт одночасно зареєстрованих IP."
 
 [menu]
 "navigation" = "Основна навігація"
@@ -266,6 +276,7 @@
 "customGeoErrUpdateAllIncomplete" = "Не вдалося оновити один або кілька користувацьких джерел"
 
 [pages.inbounds]
+"smartdnsIpLimitReached" = "Досягнуто ліміт одночасно зареєстрованих IP для цього клієнта."
 "inboundMembership" = "Inbounds"
 "inboundMembershipDesc" = "The inbounds this one account is served on. It keeps the same email, the same traffic allowance and the same expiry on every one of them. Unticking an inbound removes the account from it. The inbound this form was opened from stays ticked."
 "selectAllInbounds" = "Select all"

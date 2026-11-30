@@ -2,11 +2,14 @@ package sub
 
 import (
 	"encoding/base64"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
 
 	"github.com/mhsanaei/3x-ui/v2/config"
+	"github.com/mhsanaei/3x-ui/v2/web/service"
 
 	"github.com/gin-gonic/gin"
 )
@@ -30,6 +33,7 @@ type SUBController struct {
 	subService      *SubService
 	subJsonService  *SubJsonService
 	subClashService *SubClashService
+	smartDnsService service.SmartDnsService
 }
 
 // NewSUBController creates a new subscription controller with the given configuration.
@@ -88,6 +92,11 @@ func (a *SUBController) initRouter(g *gin.RouterGroup) {
 	// .conf). Under the raw sub path so it inherits the same host, port and base path,
 	// and so the subId stays the only credential involved.
 	gLink.GET(":subid/configs/:key", a.subConfig)
+	gLink.GET(":subid/dns/status", a.subDnsStatus)
+	gLink.POST(":subid/dns/register", a.subDnsRegister)
+	gLink.POST(":subid/dns/remove", a.subDnsRemove)
+	gLink.GET(":subid/dns/update", a.subDnsUpdate)
+	gLink.POST(":subid/dns/update", a.subDnsUpdate)
 	if a.jsonEnabled {
 		gJson := g.Group(a.subJsonPath)
 		gJson.GET(":subid", a.subJsons)
@@ -144,6 +153,13 @@ func (a *SUBController) subs(c *gin.Context) {
 			// config files as downloads. Rendered only for the browser view, since a
 			// subscription client has no use for them.
 			page.Configs = a.subService.ConfigLinks(subId, host, scheme, hostWithPort, a.subPath)
+			smartDnsJSON := ""
+			if sd, _ := a.smartDnsService.GetSubDnsStatus(subId, service.ExtractTrustedClientIP(c.Request), host, scheme, hostWithPort, a.subPath); sd != nil {
+				if raw, err := json.Marshal(sd); err == nil {
+					smartDnsJSON = string(raw)
+				}
+			}
+			dnsBaseUrl := strings.TrimRight(subURL, "/")
 			c.HTML(200, "subpage.html", gin.H{
 				"title":        "subscription.title",
 				"cur_ver":      config.GetVersion(),
@@ -167,6 +183,8 @@ func (a *SUBController) subs(c *gin.Context) {
 				"subClashUrl":  page.SubClashUrl,
 				"result":       page.Result,
 				"configs":      page.Configs,
+				"smartDnsJson": smartDnsJSON,
+				"dnsBaseUrl":   dnsBaseUrl,
 			})
 			return
 		}
@@ -271,4 +289,65 @@ func (a *SUBController) ApplyCommonHeaders(
 	if profileRoutingRules != "" {
 		c.Writer.Header().Set("Routing", profileRoutingRules)
 	}
+}
+
+func (a *SUBController) subDnsStatus(c *gin.Context) {
+	subId := c.Param("subid")
+	scheme, host, hostWithPort, _ := a.subService.ResolveRequest(c)
+	sd, err := a.smartDnsService.GetSubDnsStatus(subId, service.ExtractTrustedClientIP(c.Request), host, scheme, hostWithPort, a.subPath)
+	if err != nil || sd == nil {
+		c.JSON(404, gin.H{"success": false, "msg": "SmartDNS not available for this subscription"})
+		return
+	}
+	c.JSON(200, gin.H{"success": true, "obj": sd})
+}
+
+func (a *SUBController) subDnsRegister(c *gin.Context) {
+	subId := c.Param("subid")
+	scheme, host, hostWithPort, _ := a.subService.ResolveRequest(c)
+	clientIP := service.ExtractTrustedClientIP(c.Request)
+	_, err := a.smartDnsService.RegisterClientIPBySubId(subId, 0, clientIP, "sub", c.Request.UserAgent())
+	if err != nil {
+		code := "error"
+		if errors.Is(err, service.ErrSmartDnsIpLimitReached) {
+			code = "ip_limit_reached"
+		}
+		c.JSON(400, gin.H{"success": false, "code": code, "msg": err.Error()})
+		return
+	}
+	sd, _ := a.smartDnsService.GetSubDnsStatus(subId, clientIP, host, scheme, hostWithPort, a.subPath)
+	c.JSON(200, gin.H{"success": true, "obj": sd})
+}
+
+func (a *SUBController) subDnsRemove(c *gin.Context) {
+	subId := c.Param("subid")
+	var req struct {
+		IP string `json:"ip" form:"ip"`
+	}
+	if err := c.ShouldBind(&req); err != nil || strings.TrimSpace(req.IP) == "" {
+		c.JSON(400, gin.H{"success": false, "msg": "ip is required"})
+		return
+	}
+	if err := a.smartDnsService.RemoveClientIPBySubId(subId, req.IP); err != nil {
+		c.JSON(400, gin.H{"success": false, "msg": err.Error()})
+		return
+	}
+	scheme, host, hostWithPort, _ := a.subService.ResolveRequest(c)
+	sd, _ := a.smartDnsService.GetSubDnsStatus(subId, service.ExtractTrustedClientIP(c.Request), host, scheme, hostWithPort, a.subPath)
+	c.JSON(200, gin.H{"success": true, "obj": sd})
+}
+
+func (a *SUBController) subDnsUpdate(c *gin.Context) {
+	subId := c.Param("subid")
+	clientIP := service.ExtractTrustedClientIP(c.Request)
+	recs, err := a.smartDnsService.RegisterClientIPBySubId(subId, 0, clientIP, "ddns", c.Request.UserAgent())
+	if err != nil {
+		code := "error"
+		if errors.Is(err, service.ErrSmartDnsIpLimitReached) {
+			code = "ip_limit_reached"
+		}
+		c.JSON(400, gin.H{"success": false, "code": code, "ip": clientIP, "msg": err.Error()})
+		return
+	}
+	c.JSON(200, gin.H{"success": true, "ip": clientIP, "obj": recs})
 }

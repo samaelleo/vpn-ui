@@ -141,7 +141,9 @@ func resetMembershipUsage(tx *gorm.DB, emails []string) {
 // gap here: the stat is named "user>>><email>>>>traffic>>>{up,down}" (xray/api.go)
 // with no inbound component, so an account on vless AND trojan gets ONE number
 // covering both and there is nothing to split it by.
-func countedByPanel(p model.Protocol) bool { return isVpnProtocol(p) || isRelayProtocol(p) }
+func countedByPanel(p model.Protocol) bool {
+	return isVpnProtocol(p) || isRelayProtocol(p) || p == model.SMARTDNS
+}
 
 // mayHoldCoreTraffic reports whether an inbound can be the source of bytes that Xray
 // counted per ACCOUNT without naming an inbound - the pooled remainder below.
@@ -152,7 +154,9 @@ func countedByPanel(p model.Protocol) bool { return isVpnProtocol(p) || isRelayP
 // produces none at all because its dokodemo-door carries no user identity. Written
 // once, here, so the figure a membership DISPLAYS cannot end up disagreeing with the
 // set of inbounds the attribution was willing to consider.
-func mayHoldCoreTraffic(p model.Protocol) bool { return !isVpnProtocol(p) }
+func mayHoldCoreTraffic(p model.Protocol) bool {
+	return !isVpnProtocol(p) && p != model.SMARTDNS
+}
 
 // membershipUsageRow is one membership's share, joined to the identity it belongs to
 // and to the inbound holding it.

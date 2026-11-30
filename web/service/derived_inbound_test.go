@@ -22,6 +22,7 @@ func TestDerivedXrayInboundsSkipTheLiveApiPath(t *testing.T) {
 		model.L2TP, model.PPTP, model.OPENVPN, model.OPENCONNECT,
 		model.SSTP, model.IKEV2, model.WGC, model.AWG, // dokodemo
 		model.MTPROTO, model.SSH, // paired socks inbound
+		model.SMARTDNS, // dokodemo TPROXY capture
 	}
 	for _, p := range derived {
 		if !hasDerivedXrayInbound(p) {

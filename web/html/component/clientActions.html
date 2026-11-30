@@ -665,6 +665,9 @@
         // ssh-configs API.
         sshConfigModal.show(dbInboundId, client);
       },
+      showSmartDnsIps(dbInboundId, client) {
+        smartdnsIpsModal.show(dbInboundId, client);
+      },
       showInfo(dbInboundId, client) {
         dbInbound = this.dbInbounds.find(row => row.id === dbInboundId);
         if (!dbInbound) return;
