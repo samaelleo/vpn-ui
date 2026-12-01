@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.9.16 — 2026-12-01
+
+### 🐛 Fixes (Smart DNS NAT Coexistence & Multi-IP NIC Binding)
+- **Docker / NAT PREROUTING coexistence (`nft_icmp.go`, `nftables.go`):** Added `ensureSmartDnsNatBypass` to keep `-m mark --mark 0x1/0x1 -j ACCEPT` at position 1 in `nat PREROUTING` whenever SmartDNS TPROXY targets and `DOCKER`/`DNAT`/`REDIRECT` rules are present, preventing Docker/NPM from rewriting SmartDNS `80/443` packets after `ip vpn prerouting` TPROXYs them. Self-heals on traffic ticks and cleans up automatically when inactive or during `--uninstall`.
+- **Multi-IP interface binding (`smartdns_server.go`):** When `Listen` is wildcard/empty, `resolveSmartDnsListenIPs` now binds all non-loopback, non-link-local IPv4 addresses on each active interface (`allGlobalOrPrivateIPv4s`) rather than only the first address per NIC, while continuing to avoid `127.0.0.53`/`127.0.0.54` (`systemd-resolved`).
+- **Tests:** Added `TestSmartDnsNatPreroutingBypass` covering Docker DNAT bypass insertion, idempotency, Docker-restart repositioning, plain host non-interference, and cleanup.
+
 ## v1.9.15 — 2026-12-01
 
 ### 🐛 Fixes (Smart DNS UI & Subscription Page)
