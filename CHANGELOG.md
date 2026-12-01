@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.9.15 — 2026-12-01
+
+### 🐛 Fixes (Smart DNS UI & Subscription Page)
+- **Subscription Smart DNS card rendering:** Moved `smartDnsJson` from a `<script type="application/json">` body (which Go's `html/template` double-encoded as a JS string literal, leaving `smartDns.enabled` undefined) to the `data-smartdns` attribute on `#subscription-data`, with double-parse resilience in `subscription.js`.
+- **Same-origin subscription DNS requests:** Use relative `window.location.pathname` as the base for `/dns/register` and `/dns/remove` calls in `subscription.js` to avoid mixed-content blocks behind HTTPS reverse proxies (Nginx Proxy Manager).
+- **Missing i18n keys in Smart DNS templates:** Replaced missing root keys `port` and `add` in the SmartDNS inbound form (rail & legacy) and client IPs modal with `pages.inbounds.port` and `create`.
+- **Tests:** Added `TestSubpageSmartDnsJsonRendersAsAttributeObject` in `web/template_parse_test.go` and registered `form/smartdns` + `form/legacy/smartdns` in `TestAllTemplatesParseAndProtocolFormsDefined`.
+
 ## v1.9.14 — 2026-11-30
 
 ### ✨ New: Smart DNS Gateway (`smartdns`) protocol — built-in core
