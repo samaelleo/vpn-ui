@@ -1023,6 +1023,14 @@ func (s *NftService) applyNftRulesWithXray(xrayCfg *xray.Config) error {
 			b.WriteString(fmt.Sprintf("add rule ip vpn prerouting ip saddr { %s } meta mark != 0xff udp dport 443 tproxy to :%d meta mark set mark or 0x1 accept\n", ipSetExpr, target.TproxyPort))
 		}
 	}
+	hasSmartDnsTproxy := false
+	for _, target := range smartDnsTargets {
+		if len(target.ClientIPs) > 0 && len(target.ProxyPorts) > 0 {
+			hasSmartDnsTproxy = true
+			break
+		}
+	}
+	ensureSmartDnsNatBypass(hasSmartDnsTproxy)
 
 	// ICMP outbound policy routing and SNAT/MASQUERADE (runs after
 	// cross-inbound, client-to-client, and TCP/UDP TPROXY rules).

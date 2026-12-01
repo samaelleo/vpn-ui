@@ -903,13 +903,16 @@ var vpnIcmpForwardRules = [][]string{
 }
 
 var (
-	lastIcmpForwardSync atomic.Int64
-	icmpHasIptables     = func() bool { return commandExists("iptables") }
-	icmpRunIptables     = func(args ...string) (string, error) {
+	lastIcmpForwardSync    atomic.Int64
+	smartDnsNatBypassState atomic.Bool
+	icmpHasIptables        = func() bool { return commandExists("iptables") }
+	icmpRunIptables        = func(args ...string) (string, error) {
 		out, err := exec.Command("iptables", append([]string{"-w", "2"}, args...)...).CombinedOutput()
 		return string(out), err
 	}
 )
+
+var smartDnsNatBypassRule = []string{"-m", "mark", "--mark", "0x1/0x1", "-j", "ACCEPT"}
 
 // ensureVpnHostForwarding inserts the two scoped ICMP ACCEPT rules at the top
 // of DOCKER-USER (when Docker hooks FORWARD -> DOCKER-USER) or directly in FORWARD
@@ -944,12 +947,77 @@ func ensureVpnHostForwardingIfDue() {
 		return
 	}
 	ensureVpnHostForwarding()
+	if smartDnsNatBypassState.Load() {
+		ensureSmartDnsNatBypass(true)
+	}
+}
+
+// ensureSmartDnsNatBypass prevents host PREROUTING DNAT rules (such as Docker/NPM port
+// publishing on 80/443 with `dst-type LOCAL`) from rewriting SmartDNS packets after
+// `ip vpn prerouting` has already TPROXY'd and marked them with `0x1`.
+func ensureSmartDnsNatBypass(active bool) {
+	smartDnsNatBypassState.Store(active)
+	if !icmpHasIptables() {
+		return
+	}
+	if !active {
+		cleanupSmartDnsNatBypass()
+		return
+	}
+	natOut, err := icmpRunIptables("-t", "nat", "-S", "PREROUTING")
+	if err != nil {
+		return
+	}
+	needsBypass, alreadyFirst := analyzeNatPreroutingBypass(natOut)
+	if !needsBypass || alreadyFirst {
+		return
+	}
+	cleanupSmartDnsNatBypass()
+	if out, err := icmpRunIptables(append([]string{"-t", "nat", "-I", "PREROUTING", "1"}, smartDnsNatBypassRule...)...); err != nil {
+		logger.Warningf("smartdns nat bypass: failed inserting PREROUTING rule: %v (%s)", err, strings.TrimSpace(out))
+	}
+}
+
+func analyzeNatPreroutingBypass(natOutput string) (needsBypass bool, alreadyBeforeDnat bool) {
+	bypassLine := "-A PREROUTING " + strings.Join(smartDnsNatBypassRule, " ")
+	sawBypass := false
+	for _, raw := range strings.Split(natOutput, "\n") {
+		line := strings.TrimSpace(raw)
+		if line == bypassLine {
+			sawBypass = true
+			continue
+		}
+		if strings.HasPrefix(line, "-A PREROUTING ") &&
+			(strings.Contains(line, " -j DOCKER") || strings.Contains(line, " -j DNAT") || strings.Contains(line, " -j REDIRECT")) {
+			needsBypass = true
+			if !sawBypass {
+				return true, false
+			}
+		}
+	}
+	return needsBypass, sawBypass
+}
+
+func cleanupSmartDnsNatBypass() {
+	if !icmpHasIptables() {
+		return
+	}
+	for i := 0; i < 5; i++ {
+		if _, err := icmpRunIptables(append([]string{"-t", "nat", "-C", "PREROUTING"}, smartDnsNatBypassRule...)...); err != nil {
+			break
+		}
+		if _, err := icmpRunIptables(append([]string{"-t", "nat", "-D", "PREROUTING"}, smartDnsNatBypassRule...)...); err != nil {
+			break
+		}
+	}
 }
 
 // cleanupVpnHostForwarding removes panel-managed ICMP rules from DOCKER-USER
 // and FORWARD when no VPN inbounds remain or during --uninstall.
 func cleanupVpnHostForwarding() {
 	lastIcmpForwardSync.Store(0)
+	smartDnsNatBypassState.Store(false)
+	cleanupSmartDnsNatBypass()
 	if !icmpHasIptables() {
 		return
 	}

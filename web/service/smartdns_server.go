@@ -760,11 +760,12 @@ func isIgnoredHostInterface(name string) bool {
 	return false
 }
 
-func firstGlobalOrPrivateIPv4(iface net.Interface) string {
+func allGlobalOrPrivateIPv4s(iface net.Interface) []string {
 	addrs, err := iface.Addrs()
 	if err != nil {
-		return ""
+		return nil
 	}
+	var out []string
 	for _, a := range addrs {
 		var ip net.IP
 		switch v := a.(type) {
@@ -777,7 +778,15 @@ func firstGlobalOrPrivateIPv4(iface net.Interface) string {
 		if ip4 == nil || ip4.IsLoopback() || ip4.IsLinkLocalUnicast() || ip4.IsUnspecified() {
 			continue
 		}
-		return ip4.String()
+		out = append(out, ip4.String())
+	}
+	return out
+}
+
+func firstGlobalOrPrivateIPv4(iface net.Interface) string {
+	ips := allGlobalOrPrivateIPv4s(iface)
+	if len(ips) > 0 {
+		return ips[0]
 	}
 	return ""
 }
@@ -801,9 +810,11 @@ func resolveSmartDnsListenIPs(listen string) []string {
 			if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 || isIgnoredHostInterface(iface.Name) {
 				continue
 			}
-			if ip := firstGlobalOrPrivateIPv4(iface); ip != "" && !seen[ip] {
-				seen[ip] = true
-				out = append(out, ip)
+			for _, ip := range allGlobalOrPrivateIPv4s(iface) {
+				if !seen[ip] {
+					seen[ip] = true
+					out = append(out, ip)
+				}
 			}
 		}
 	}

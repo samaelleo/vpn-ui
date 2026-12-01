@@ -568,6 +568,83 @@ func TestSmartDnsPureEngineDefaultsPortsAndConfig(t *testing.T) {
 	}
 }
 
+func TestSmartDnsNatPreroutingBypass(t *testing.T) {
+	origHas := icmpHasIptables
+	origRun := icmpRunIptables
+	origState := smartDnsNatBypassState.Load()
+	defer func() {
+		icmpHasIptables = origHas
+		icmpRunIptables = origRun
+		smartDnsNatBypassState.Store(origState)
+	}()
+
+	icmpHasIptables = func() bool { return true }
+
+	t.Run("docker DNAT host gets mark 0x1 ACCEPT inserted first and self-heals order", func(t *testing.T) {
+		natChains := map[string][]string{
+			"PREROUTING": {
+				"-P PREROUTING ACCEPT",
+				"-A PREROUTING -m addrtype --dst-type LOCAL -j DOCKER",
+			},
+		}
+		filterChains := map[string][]string{}
+		icmpRunIptables = func(args ...string) (string, error) {
+			if len(args) >= 2 && args[0] == "-t" && args[1] == "nat" {
+				return fakeIptablesRunner(natChains)(args[2:]...)
+			}
+			return fakeIptablesRunner(filterChains)(args...)
+		}
+
+		ensureSmartDnsNatBypass(true)
+		pr := natChains["PREROUTING"]
+		if len(pr) != 3 || pr[1] != "-A PREROUTING -m mark --mark 0x1/0x1 -j ACCEPT" {
+			t.Fatalf("expected mark bypass rule before DOCKER, got: %v", pr)
+		}
+
+		// Re-running is idempotent.
+		ensureSmartDnsNatBypass(true)
+		if len(natChains["PREROUTING"]) != 3 {
+			t.Fatalf("expected idempotent NAT PREROUTING, got duplicates: %v", natChains["PREROUTING"])
+		}
+
+		// Simulate Docker inserting a rule above our bypass rule; re-sync moves bypass back to position 1.
+		natChains["PREROUTING"] = []string{
+			"-P PREROUTING ACCEPT",
+			"-A PREROUTING -m addrtype --dst-type LOCAL -j DOCKER",
+			"-A PREROUTING -m mark --mark 0x1/0x1 -j ACCEPT",
+		}
+		ensureSmartDnsNatBypass(true)
+		pr = natChains["PREROUTING"]
+		if len(pr) != 3 || pr[1] != "-A PREROUTING -m mark --mark 0x1/0x1 -j ACCEPT" {
+			t.Fatalf("expected bypass rule repositioned before DOCKER, got: %v", pr)
+		}
+
+		ensureSmartDnsNatBypass(false)
+		if len(natChains["PREROUTING"]) != 2 {
+			t.Fatalf("expected bypass rule cleaned up when inactive, got: %v", natChains["PREROUTING"])
+		}
+	})
+
+	t.Run("host without DNAT or DOCKER in nat PREROUTING stays untouched", func(t *testing.T) {
+		natChains := map[string][]string{
+			"PREROUTING": {
+				"-P PREROUTING ACCEPT",
+			},
+		}
+		icmpRunIptables = func(args ...string) (string, error) {
+			if len(args) >= 2 && args[0] == "-t" && args[1] == "nat" {
+				return fakeIptablesRunner(natChains)(args[2:]...)
+			}
+			return fakeIptablesRunner(map[string][]string{})(args...)
+		}
+
+		ensureSmartDnsNatBypass(true)
+		if len(natChains["PREROUTING"]) != 1 {
+			t.Fatalf("expected plain NAT PREROUTING untouched, got: %v", natChains["PREROUTING"])
+		}
+	})
+}
+
 func freeTestPort(t *testing.T) int {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
