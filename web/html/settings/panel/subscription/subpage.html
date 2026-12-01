@@ -379,12 +379,12 @@
     data-remained="{{ .remained }}" data-expire="{{ .expire }}" data-lastonline="{{ .lastOnline }}"
     data-downloadbyte="{{ .downloadByte }}" data-uploadbyte="{{ .uploadByte }}" data-totalbyte="{{ .totalByte }}"
     data-datepicker="{{ .datepicker }}"
+    data-smartdns="{{ .smartDnsJson }}"
     data-dns-base-url="{{ .dnsBaseUrl }}"
     data-msg-dns-ok='{{ i18n "subscription.smartdnsRegisterSuccess" }}'
     data-msg-dns-removed='{{ i18n "subscription.smartdnsRemoveSuccess" }}'
     data-msg-dns-limit='{{ i18n "subscription.smartdnsIpLimitReached" }}'
     data-msg-dns-err='{{ i18n "somethingWentWrong" }}'></template>
-<script id="smartdns-data" type="application/json">{{ .smartDnsJson }}</script>
 <textarea id="subscription-links" style="display:none">{{ range .result }}{{ . }}
 {{ end }}</textarea>
 

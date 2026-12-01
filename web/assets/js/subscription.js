@@ -106,12 +106,25 @@
     return 'Link ' + (idx + 1);
   }
 
-  const smartDnsEl = document.getElementById('smartdns-data');
   let initialSmartDns = null;
-  if (smartDnsEl && smartDnsEl.textContent && smartDnsEl.textContent.trim()) {
-    try { initialSmartDns = JSON.parse(smartDnsEl.textContent.trim()); } catch (e) { initialSmartDns = null; }
+  const rawSmartDnsAttr = el.getAttribute('data-smartdns') || '';
+  const smartDnsEl = document.getElementById('smartdns-data');
+  const rawSmartDns = rawSmartDnsAttr.trim() || (smartDnsEl && smartDnsEl.textContent ? smartDnsEl.textContent.trim() : '');
+  if (rawSmartDns) {
+    try {
+      let parsed = JSON.parse(rawSmartDns);
+      if (typeof parsed === 'string' && parsed.trim()) {
+        parsed = JSON.parse(parsed);
+      }
+      if (parsed && typeof parsed === 'object') {
+        initialSmartDns = parsed;
+      }
+    } catch (e) { initialSmartDns = null; }
   }
-  const dnsBaseUrl = (el.getAttribute('data-dns-base-url') || data.subUrl || '').replace(/\/+$/, '');
+  const pathBase = (typeof window !== 'undefined' && window.location && window.location.pathname)
+    ? window.location.pathname.replace(/\/+$/, '')
+    : '';
+  const dnsBaseUrl = pathBase || (el.getAttribute('data-dns-base-url') || data.subUrl || '').replace(/\/+$/, '');
   const dnsMsgs = {
     ok: el.getAttribute('data-msg-dns-ok') || 'IP registered successfully',
     removed: el.getAttribute('data-msg-dns-removed') || 'IP removed',

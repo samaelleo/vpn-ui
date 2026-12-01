@@ -2,8 +2,11 @@ package web
 
 import (
 	"bytes"
+	"encoding/json"
+	"html"
 	"html/template"
 	"io/fs"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -46,8 +49,8 @@ func TestAllTemplatesParseAndProtocolFormsDefined(t *testing.T) {
 	// {{define}} tree over the same protocols, and a mis-named one there fails the
 	// same way - a 500 when the inbound modal renders, for the operators who
 	// turned it on and nobody else.
-	for _, name := range []string{"form/ssh", "form/mtproto", "form/wgc", "form/ikev2", "form/sstp", "form/openconnect", "form/openvpn", "form/pptp", "form/l2tp", "form/anytls", "form/tuic", "form/naive",
-		"form/inbound", "form/inbound/legacy", "form/legacy/openvpn", "form/legacy/vless", "form/legacy/ssh"} {
+	for _, name := range []string{"form/ssh", "form/mtproto", "form/wgc", "form/ikev2", "form/sstp", "form/openconnect", "form/openvpn", "form/pptp", "form/l2tp", "form/smartdns", "form/anytls", "form/tuic", "form/naive",
+		"form/inbound", "form/inbound/legacy", "form/legacy/openvpn", "form/legacy/vless", "form/legacy/ssh", "form/legacy/smartdns"} {
 		if tpl.Lookup(name) == nil {
 			t.Errorf("template %q not defined — its protocol form failed to parse or is mis-named", name)
 		}
@@ -116,5 +119,56 @@ func TestSidebarLogoSrcResolves(t *testing.T) {
 	}
 	if strings.Contains(out, "<no value>") {
 		t.Errorf("template produced <no value> — data not threaded into the component")
+	}
+}
+
+// TestSubpageSmartDnsJsonRendersAsAttributeObject catches html/template's double
+// JS-string quoting of string values inside <script> tags: smartDnsJson must render
+// into data-smartdns so JSON.parse yields an object with enabled=true, not a string.
+func TestSubpageSmartDnsJsonRendersAsAttributeObject(t *testing.T) {
+	tpl := parsePanelTemplates(t)
+	var buf bytes.Buffer
+	data := map[string]any{
+		"title":        "subscription.title",
+		"cur_ver":      "1.9.15",
+		"asset_ver":    "1.9.15",
+		"host":         "example.com",
+		"base_path":    "/sub-1/",
+		"sId":          "sub-1",
+		"download":     "0B",
+		"upload":       "0B",
+		"total":        "0B",
+		"used":         "0B",
+		"remained":     "0B",
+		"expire":       "0",
+		"lastOnline":   "0",
+		"datepicker":   "gregorian",
+		"downloadByte": int64(0),
+		"uploadByte":   int64(0),
+		"totalByte":    int64(0),
+		"subUrl":       "https://example.com/sub/sub-1",
+		"subJsonUrl":   "",
+		"subClashUrl":  "",
+		"result":       []string{},
+		"configs":      nil,
+		"smartDnsJson": `{"enabled":true,"currentIp":"198.51.100.7","isCurrentRegistered":false}`,
+		"dnsBaseUrl":   "https://example.com/sub/sub-1",
+	}
+	if err := tpl.ExecuteTemplate(&buf, "subpage.html", data); err != nil {
+		t.Fatalf("execute subpage.html: %v", err)
+	}
+	rendered := buf.String()
+	re := regexp.MustCompile(`data-smartdns="([^"]*)"`)
+	m := re.FindStringSubmatch(rendered)
+	if len(m) < 2 || m[1] == "" {
+		t.Fatalf("data-smartdns attribute missing or empty in subpage output")
+	}
+	rawJSON := html.UnescapeString(m[1])
+	var obj map[string]any
+	if err := json.Unmarshal([]byte(rawJSON), &obj); err != nil {
+		t.Fatalf("data-smartdns did not unmarshal as JSON object: %v (raw=%q)", err, rawJSON)
+	}
+	if enabled, ok := obj["enabled"].(bool); !ok || !enabled {
+		t.Fatalf("data-smartdns enabled = %#v, want true", obj["enabled"])
 	}
 }

@@ -5,7 +5,7 @@
     <div style="display:flex; gap:8px; margin-bottom:14px;">
       <a-input v-model.trim="smartdnsIpsModal.newIp" placeholder="e.g. 203.0.113.10"></a-input>
       <a-button type="primary" icon="plus" :disabled="!smartdnsIpsModal.newIp" @click="addIp">
-        {{ i18n "add" }}
+        {{ i18n "create" }}
       </a-button>
     </div>
     <a-empty v-if="!smartdnsIpsModal.loading && smartdnsIpsModal.ips.length === 0"
