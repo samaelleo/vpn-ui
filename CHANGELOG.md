@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.9.17 — 2026-12-05
+
+### ✨ New: Geo Categories Browser & Rule Token Picker
+- **Geo `.dat` Inspector Backend (`geo_inspect.go`, `custom_geo.go`, `inbound.go`):** Added read endpoints (`/panel/api/custom-geo/inspect/*` and `/panel/api/inbounds/geo/*`) to list installed built-in and custom `geoip`/`geosite` `.dat` files, summarize categories/counts/file metadata, and search/paginate individual domains (`domain`/`full`/`regexp`/`keyword`) and CIDRs with LRU mtime caching and filename safety checks.
+- **Geo Categories Picker Modal (`geo_categories_modal.html`):** Added an interactive two-pane modal for browsing categories, inspecting entries inside each category, and inserting unique rule tokens (`geoip:<cat>`, `geosite:<cat>`, `ext:<file>:<cat>`).
+- **UI Integrations:** Wired Geo picker buttons into Xray Routing Rules (`Source IPs`, `IP`, `Domain`), Xray DNS Servers (`Domains`, `Expect IPs`, `Unexpected IPs`), and SmartDNS (`Custom Domains`, `Bypass Domains` in both standard and legacy forms), with 13-locale translations and service/controller/template tests.
+
 ## v1.9.16 — 2026-12-01
 
 ### 🐛 Fixes (Smart DNS NAT Coexistence & Multi-IP NIC Binding)
