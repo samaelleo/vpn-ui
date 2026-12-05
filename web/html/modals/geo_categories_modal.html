@@ -4,7 +4,7 @@
   :visible="geoCategoriesModal.visible"
   title='{{ i18n "pages.xray.geoCategories.title" }}'
   width="820px"
-  :z-index="1100"
+  :z-index="1020"
   :closable="true"
   :mask-closable="false"
   :footer="null"
@@ -16,7 +16,9 @@
       <a-select
         v-model="geoCategoriesModal.selectedFile"
         class="geo-cat-file-select"
-        :dropdown-class-name="themeSwitcher.currentTheme"
+        :dropdown-class-name="themeSwitcher.currentTheme + ' geo-cat-dropdown'"
+        :dropdown-style="{ zIndex: 1200 }"
+        :dropdown-match-select-width="false"
         :disabled="geoCategoriesModal.files.length === 0"
         placeholder='{{ i18n "pages.xray.geoCategories.emptyFiles" }}'
         @change="onFileChange"
@@ -334,6 +336,29 @@
     display: flex;
     gap: 8px;
     flex-shrink: 0;
+  }
+
+  /* Dark theme dropdown (portal on document.body carries .dark on .ant-select-dropdown itself) */
+  .geo-cat-dropdown {
+    z-index: 1200 !important;
+  }
+  .dark.geo-cat-dropdown,
+  .dark.geo-cat-dropdown .ant-select-dropdown-menu {
+    background-color: var(--dark-color-surface-200, #222d42);
+    color: var(--dark-color-text-primary, rgba(255, 255, 255, 0.75));
+  }
+  .dark.geo-cat-dropdown .ant-select-dropdown-menu-item {
+    color: var(--dark-color-text-primary, rgba(255, 255, 255, 0.75));
+  }
+  .dark.geo-cat-dropdown .ant-select-dropdown-menu-item-active:not(.ant-select-dropdown-menu-item-disabled),
+  .dark.geo-cat-dropdown .ant-select-dropdown-menu-item:hover:not(.ant-select-dropdown-menu-item-disabled) {
+    background-color: rgb(0 93 78 / 0.35);
+    color: #fff;
+  }
+  .dark.geo-cat-dropdown .ant-select-dropdown-menu-item-selected {
+    background-color: var(--dark-color-surface-300, #2c3950);
+    color: #fff;
+    font-weight: 600;
   }
 
   /* Dark theme overrides */
