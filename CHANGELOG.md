@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.9.19 — 2026-12-05
+
+### ✨ New: Searchable Client Email Picker in Xray Routing Rule
+- **Client Email Loading (`inbound.go`, `xray_setting.go`):** Added `InboundService.GetClientEmails` (collecting deduplicated, sorted client emails from `accounts` and `client_traffics`) and included `clientEmails` in the `/panel/xray/` payload alongside `inboundTags`.
+- **Multi-Select User Field (`xray.html`, `xray_rule_modal.html`):** Upgraded the Routing Rule `User` field to a searchable `<a-select mode="tags">` populated from panel accounts, static inbound clients, and existing rule values, while still allowing custom email entry and comma splitting.
+
 ## v1.9.18 — 2026-12-05
 
 ### 🐛 Fixes (Geo Categories File Dropdown)
