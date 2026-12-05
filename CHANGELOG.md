@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.9.20 — 2026-12-05
+
+### ✨ New: Personal Certificate (Auto-Login) + Credential `.ovpn` Profiles
+- **Dual-Mode OpenVPN Server (`openvpn.go`, `openvpn_cert.go`):** Switched managed OpenVPN server configs to `verify-client-cert optional` + `auth-user-pass-optional` alongside `username-as-common-name`, enabling both certificate-authenticated and username/password clients concurrently while preserving per-user IP leasing, User Limit, and traffic accounting.
+- **Per-User CA-Signed Client Certificates (`openvpn_cert.go`):** Added `OpenVpnService.GenerateClientCertConfig` to mint ECDSA P-256 client certs (`CN = username`, password/CA-bound token in `OU`) embedded cleanly via `<cert>`/`<key>` for one-click import across OpenVPN Connect (Android/iOS/Desktop) and OpenVPN CLI.
+- **RADIUS & Hook Validation (`radius.go`, `main.go`):** Added HMAC-authenticated RADIUS certificate verification in `openvpn-auth`/`openvpn-connect` so disabled, expired, over-quota, or password-rotated clients are immediately rejected.
+- **Subscription Downloads & Tests (`subConfigService.go`, `openvpn_cert_test.go`, `subConfigService_test.go`):** Subscription pages now offer both the personal `... (Direct)` `.ovpn` profile (when `caKey` is available) and the shared `auth-user-pass` `.ovpn` profile.
+
 ## v1.9.19 — 2026-12-05
 
 ### ✨ New: Searchable Client Email Picker in Xray Routing Rule
