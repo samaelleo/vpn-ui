@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.9.18 — 2026-12-05
+
+### 🐛 Fixes (Geo Categories File Dropdown)
+- **Dropdown z-index & dark styling (`geo_categories_modal.html`):** Lowered modal `z-index` from `1100` to `1020`, raised the file selector dropdown (`z-index: 1200` + `:dropdown-match-select-width="false"`), and added `.dark.geo-cat-dropdown` dark theme rules so the `.dat` file dropdown list renders cleanly above the modal without clipping.
+
 ## v1.9.17 — 2026-12-05
 
 ### ✨ New: Geo Categories Browser & Rule Token Picker
