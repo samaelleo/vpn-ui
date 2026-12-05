@@ -2142,24 +2142,41 @@ func openvpnAuth() {
 		os.Exit(1)
 	}
 
+	secret := readRadiusSecret()
+	if secret == "" {
+		fmt.Fprintln(os.Stderr, "RADIUS secret not found")
+		os.Exit(1)
+	}
+
+	certCN := strings.TrimSpace(os.Getenv("X509_0_CN"))
+	certOU := strings.TrimSpace(os.Getenv("X509_0_OU"))
+
 	credFile := os.Args[3]
 	data, err := os.ReadFile(credFile)
 	if err != nil {
+		if certCN != "" && verifyOpenVpnCertViaRadius(inboundId, secret, certCN, certOU) {
+			os.Exit(0)
+		}
 		fmt.Fprintln(os.Stderr, "failed to read credentials file:", err)
 		os.Exit(1)
 	}
 
 	lines := strings.SplitN(strings.TrimSpace(string(data)), "\n", 2)
-	if len(lines) < 2 {
-		fmt.Fprintln(os.Stderr, "credentials file must have username and password on separate lines")
+	var username, password string
+	if len(lines) >= 1 {
+		username = strings.TrimSpace(lines[0])
+	}
+	if len(lines) >= 2 {
+		password = strings.TrimSpace(lines[1])
+	}
+	if username == "" && password == "" && certCN != "" {
+		if verifyOpenVpnCertViaRadius(inboundId, secret, certCN, certOU) {
+			os.Exit(0)
+		}
 		os.Exit(1)
 	}
-	username := strings.TrimSpace(lines[0])
-	password := strings.TrimSpace(lines[1])
-
-	secret := readRadiusSecret()
-	if secret == "" {
-		fmt.Fprintln(os.Stderr, "RADIUS secret not found")
+	if username == "" || password == "" {
+		fmt.Fprintln(os.Stderr, "credentials file must have username and password on separate lines")
 		os.Exit(1)
 	}
 
@@ -2179,6 +2196,28 @@ func openvpnAuth() {
 		os.Exit(0) // Accept
 	}
 	os.Exit(1) // Reject
+}
+
+func verifyOpenVpnCertViaRadius(inboundId int, secret, certCN, certOU string) bool {
+	if secret == "" || certCN == "" || certOU == "" {
+		return false
+	}
+	packet := radius.New(radius.CodeAccessRequest, []byte(secret))
+	rfc2865.UserName_SetString(packet, certCN)
+	rfc2865.CallingStationID_SetString(packet, certOU)
+	rfc2865.UserPassword_SetString(packet, service.OpenVpnRadiusCertProof([]byte(secret), inboundId, certCN, certOU))
+	rfc2865.NASIdentifier_SetString(packet, fmt.Sprintf("openvpn-%d", inboundId))
+
+	resp, err := radius.Exchange(context.Background(), packet, "127.0.0.1:1812")
+	return err == nil && resp.Code == radius.CodeAccessAccept
+}
+
+func resolveOpenVpnSessionUser() string {
+	username := strings.TrimSpace(os.Getenv("common_name"))
+	if username == "" || username == "UNDEF" {
+		username = strings.TrimSpace(os.Getenv("X509_0_CN"))
+	}
+	return username
 }
 
 // openvpnConnect handles OpenVPN client-connect via RADIUS Acct-Start.
@@ -2706,11 +2745,29 @@ func openvpnConnect() {
 	}
 
 	inboundId, _ := strconv.Atoi(os.Args[2])
-	username := os.Getenv("common_name")
-	ip := os.Getenv("ifconfig_pool_remote_ip")
+	certCN := strings.TrimSpace(os.Getenv("X509_0_CN"))
+	certOU := strings.TrimSpace(os.Getenv("X509_0_OU"))
+	authUsername := strings.TrimSpace(os.Getenv("username"))
+	username := resolveOpenVpnSessionUser()
+	secret := readRadiusSecret()
 
-	if username == "" || ip == "" {
-		os.Exit(0) // Nothing to do
+	if username == "" {
+		fmt.Fprintln(os.Stderr, "unauthenticated openvpn client rejected")
+		os.Exit(1)
+	}
+	if certCN != "" {
+		if !verifyOpenVpnCertViaRadius(inboundId, secret, certCN, certOU) {
+			fmt.Fprintln(os.Stderr, "openvpn client certificate verification failed")
+			os.Exit(1)
+		}
+	} else if authUsername == "" {
+		fmt.Fprintln(os.Stderr, "openvpn client presented neither certificate nor credentials")
+		os.Exit(1)
+	}
+
+	ip := os.Getenv("ifconfig_pool_remote_ip")
+	if ip == "" {
+		os.Exit(0)
 	}
 
 	// User Limit K>=2: if the panel published a block for this account, lease a
@@ -2730,7 +2787,6 @@ func openvpnConnect() {
 		ip = leased
 	}
 
-	secret := readRadiusSecret()
 	if secret == "" {
 		os.Exit(0)
 	}
@@ -2765,7 +2821,7 @@ func openvpnDisconnect() {
 	}
 
 	inboundId, _ := strconv.Atoi(os.Args[2])
-	username := os.Getenv("common_name")
+	username := resolveOpenVpnSessionUser()
 	ip := os.Getenv("ifconfig_pool_remote_ip")
 
 	if username == "" || ip == "" {

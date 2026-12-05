@@ -3,6 +3,8 @@ package service
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/subtle"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -252,6 +254,25 @@ func (s *RadiusService) handleAuth(w radius.ResponseWriter, r *radius.Request) {
 	}
 
 	// Look up the client password from the database
+	userPassword := rfc2865.UserPassword_GetString(r.Packet)
+	if protocol == string(model.OPENVPN) && strings.HasPrefix(userPassword, OvpnCertRadiusProofPrefix) {
+		certOU := strings.TrimSpace(station)
+		wantProof := OpenVpnRadiusCertProof(s.secret, inboundId, username, certOU)
+		if !hmac.Equal([]byte(userPassword), []byte(wantProof)) {
+			logger.Infof("RADIUS: auth rejected (openvpn-cert) — invalid hook proof user=%s nas=%s", username, nasID)
+			w.Write(r.Response(radius.CodeAccessReject))
+			return
+		}
+		if err := s.verifyOpenVpnCert(inboundId, username, certOU); err != nil {
+			logger.Infof("RADIUS: auth rejected (openvpn-cert) — %s user=%s nas=%s", err, username, nasID)
+			w.Write(r.Response(radius.CodeAccessReject))
+			return
+		}
+		logger.Infof("RADIUS: auth accepted (openvpn-cert) user=%s nas=%s", username, nasID)
+		w.Write(r.Response(radius.CodeAccessAccept))
+		return
+	}
+
 	password, err := s.lookupClient(protocol, inboundId, username)
 	if err != nil {
 		logger.Infof("RADIUS: auth rejected — %s user=%s nas=%s", err, username, nasID)
@@ -261,7 +282,6 @@ func (s *RadiusService) handleAuth(w radius.ResponseWriter, r *radius.Request) {
 
 	// PAP authentication. Both OpenVPN's auth hook (`vpn-ui openvpn-auth`) and
 	// OpenConnect (ocserv via radcli) authenticate with a plaintext User-Password.
-	userPassword := rfc2865.UserPassword_GetString(r.Packet)
 	if userPassword != "" {
 		if userPassword != password {
 			logger.Infof("RADIUS: auth rejected (PAP) — wrong password user=%s nas=%s", username, nasID)
@@ -783,29 +803,36 @@ func (s *RadiusService) GetActiveSessionEmails() map[string]bool {
 
 // lookupClient queries SQLite for the client password. Returns error if client not found,
 // disabled, or traffic-limited.
+// lookupClient resolves an active client for protocol/inbound/username and returns
+// the client password alongside the raw inbound record.
 func (s *RadiusService) lookupClient(protocol string, inboundId int, username string) (string, error) {
+	password, _, err := s.lookupClientAndInbound(protocol, inboundId, username)
+	return password, err
+}
+
+func (s *RadiusService) lookupClientAndInbound(protocol string, inboundId int, username string) (string, *model.Inbound, error) {
 	db := database.GetDB()
 
 	var inbound model.Inbound
 	if inboundId > 0 {
 		if err := db.First(&inbound, inboundId).Error; err != nil {
-			return "", fmt.Errorf("inbound %d not found", inboundId)
+			return "", nil, fmt.Errorf("inbound %d not found", inboundId)
 		}
 	} else {
 		// Protocol-level NAS-Identifier: resolve the account to its inbound by name.
 		ib, err := s.findClientInbound(protocol, username)
 		if err != nil {
-			return "", err
+			return "", nil, err
 		}
 		inbound = *ib
 	}
 
 	if !inbound.Enable {
-		return "", fmt.Errorf("inbound %d disabled", inboundId)
+		return "", nil, fmt.Errorf("inbound %d disabled", inboundId)
 	}
 
 	if string(inbound.Protocol) != protocol {
-		return "", fmt.Errorf("inbound %d protocol mismatch: expected %s got %s", inboundId, protocol, inbound.Protocol)
+		return "", nil, fmt.Errorf("inbound %d protocol mismatch: expected %s got %s", inboundId, protocol, inbound.Protocol)
 	}
 
 	// Parse settings to find the client
@@ -821,13 +848,13 @@ func (s *RadiusService) lookupClient(protocol string, inboundId int, username st
 
 	var settings settingsJSON
 	if err := json.Unmarshal([]byte(inbound.Settings), &settings); err != nil {
-		return "", fmt.Errorf("failed to parse settings for inbound %d", inboundId)
+		return "", nil, fmt.Errorf("failed to parse settings for inbound %d", inboundId)
 	}
 
 	for _, client := range settings.Clients {
 		if client.ID == username || client.Email == username {
 			if !client.Enable {
-				return "", fmt.Errorf("client %s disabled in settings", username)
+				return "", nil, fmt.Errorf("client %s disabled in settings", username)
 			}
 
 			// Check client_traffics enable (traffic/expiry limits)
@@ -837,15 +864,38 @@ func (s *RadiusService) lookupClient(protocol string, inboundId int, username st
 					Select("enable").
 					Where("email = ?", client.Email).
 					First(&traffic).Error; err == nil && !traffic.Enable {
-					return "", fmt.Errorf("client %s traffic limit reached (email=%s)", username, client.Email)
+					return "", nil, fmt.Errorf("client %s traffic limit reached (email=%s)", username, client.Email)
 				}
 			}
 
-			return client.Password, nil
+			return client.Password, &inbound, nil
 		}
 	}
 
-	return "", fmt.Errorf("client %s not found in inbound %d", username, inboundId)
+	return "", nil, fmt.Errorf("client %s not found in inbound %d", username, inboundId)
+}
+
+func (s *RadiusService) verifyOpenVpnCert(inboundId int, username, certOU string) error {
+	if strings.TrimSpace(certOU) == "" {
+		return fmt.Errorf("missing certificate binding token for user %s", username)
+	}
+	password, inbound, err := s.lookupClientAndInbound(string(model.OPENVPN), inboundId, username)
+	if err != nil {
+		return err
+	}
+	var settings openvpnSettings
+	if err := json.Unmarshal([]byte(inbound.Settings), &settings); err != nil {
+		return fmt.Errorf("failed to parse openvpn settings for inbound %d", inboundId)
+	}
+	caCertPEM, _ := (&OpenVpnService{}).clientCertSigningMaterial(&settings)
+	if strings.TrimSpace(caCertPEM) == "" {
+		return fmt.Errorf("missing CA cert for inbound %d", inboundId)
+	}
+	wantToken := OpenVpnCertToken(caCertPEM, username, password)
+	if subtle.ConstantTimeCompare([]byte(certOU), []byte(wantToken)) != 1 {
+		return fmt.Errorf("certificate token mismatch for user %s", username)
+	}
+	return nil
 }
 
 // lookupEmail finds the email for a username across all inbounds of the given protocol.

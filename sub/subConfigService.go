@@ -63,14 +63,15 @@ func (s *SubService) ConfigFiles(subId string, host string) []SubConfigFile {
 		if err != nil {
 			continue
 		}
-		for _, client := range clients {
+		for i := range clients {
+			client := clients[i]
 			if !client.Enable || client.SubID != subId {
 				continue
 			}
-			for _, cfg := range s.inboundConfigFiles(inbound, client.Email, host) {
-				// An OpenVPN profile is per inbound, not per account (it carries no
-				// credentials, the client is prompted), so two accounts of one inbound
-				// sharing a subId would otherwise offer the same file twice.
+			for _, cfg := range s.inboundConfigFilesForClient(inbound, &client, host) {
+				// The shared auth-user-pass .ovpn profile is per inbound+transport, so two
+				// accounts sharing one subId only emit it once; each account's personal
+				// cert .ovpn profile carries its own Key and is emitted individually.
 				if seen[cfg.Key] {
 					continue
 				}
@@ -116,10 +117,61 @@ func (s *SubService) ConfigLinks(subId, host, scheme, hostWithPort, subPath stri
 }
 
 func (s *SubService) inboundConfigFiles(inbound *model.Inbound, email, host string) []SubConfigFile {
+	var matched *model.Client
+	if inbound != nil && inbound.Protocol == model.OPENVPN {
+		if clients, err := s.inboundService.GetClients(inbound); err == nil {
+			for i := range clients {
+				if clients[i].Email == email || clients[i].ID == email {
+					c := clients[i]
+					matched = &c
+					break
+				}
+			}
+		}
+	}
+	if matched == nil {
+		matched = &model.Client{Email: email}
+	}
+	return s.inboundConfigFilesForClient(inbound, matched, host)
+}
+
+func (s *SubService) inboundConfigFilesForClient(inbound *model.Inbound, client *model.Client, host string) []SubConfigFile {
+	email := ""
+	if client != nil {
+		email = client.Email
+	}
 	switch inbound.Protocol {
 	case model.OPENVPN:
 		var out []SubConfigFile
+		username := ""
+		password := ""
+		if client != nil {
+			username = strings.TrimSpace(client.ID)
+			if username == "" {
+				username = strings.TrimSpace(client.Email)
+			}
+			password = client.Password
+		}
 		for _, proto := range []string{"udp", "tcp"} {
+			// 1. Personal certificate-authenticated .ovpn (works across OpenVPN Connect
+			// iOS/Android/Desktop & OpenVPN CLI with zero username/password prompts).
+			if username != "" {
+				if certContent, err := s.openvpnService.GenerateClientCertConfig(inbound, proto, host, username, password); err == nil {
+					userSlug := slugForFilename(username)
+					if userSlug == "" {
+						userSlug = "user"
+					}
+					out = append(out, SubConfigFile{
+						Key:         fmt.Sprintf("ovpn-cert-%d-%s-%s", inbound.Id, proto, userSlug),
+						Protocol:    string(model.OPENVPN),
+						Label:       "OpenVPN " + strings.ToUpper(proto) + " (Direct)" + labelSuffix(inbound.Remark),
+						Filename:    configFilename(inbound.Remark, "openvpn", proto+"-"+userSlug+"-direct", "ovpn"),
+						ContentType: "application/x-openvpn-profile",
+						Content:     certContent,
+					})
+				}
+			}
+			// 2. Shared username/password .ovpn (auth-user-pass fallback).
 			// GenerateClientConfig refuses a transport the admin switched off (and an
 			// inbound with no certificates), which is exactly the filter wanted here:
 			// only offer profiles that would actually connect.

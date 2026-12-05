@@ -755,7 +755,8 @@ func (s *OpenVpnService) buildServerConfig(inbound *model.Inbound, settings *ope
 	}
 	b.WriteString(fmt.Sprintf("cipher %s\n", ciphers[0]))
 	b.WriteString("auth SHA256\n")
-	b.WriteString("verify-client-cert none\n")
+	b.WriteString("verify-client-cert optional\n")
+	b.WriteString("auth-user-pass-optional\n")
 	b.WriteString("username-as-common-name\n")
 	b.WriteString("script-security 3\n")
 	b.WriteString(fmt.Sprintf("auth-user-pass-verify \"%s openvpn-auth %d\" via-file\n", binaryPath, id))
@@ -905,6 +906,10 @@ func (s *OpenVpnService) StopServices() {
 // points at whatever address the admin is actually using — the same way xray
 // share-links resolve their host from location.hostname.
 func (s *OpenVpnService) GenerateClientConfig(inbound *model.Inbound, proto string, panelHost string) (string, error) {
+	return s.generateClientConfig(inbound, proto, panelHost, nil)
+}
+
+func (s *OpenVpnService) generateClientConfig(inbound *model.Inbound, proto string, panelHost string, certPair *ovpnClientCertPair) (string, error) {
 	settings, err := s.parseSettings(inbound)
 	if err != nil {
 		return "", err
@@ -995,17 +1000,25 @@ func (s *OpenVpnService) GenerateClientConfig(inbound *model.Inbound, proto stri
 		b.WriteString("explicit-exit-notify 3\n")
 	}
 	b.WriteString("remote-cert-tls server\n")
-	b.WriteString("auth-user-pass\n")
-	// This profile authenticates by username/password only and carries no
-	// <cert>/<key> (the server runs `verify-client-cert none`). OpenVPN Connect
-	// (openvpn3) otherwise rejects such a profile with "missing external
-	// certificate"; this directive tells it no client certificate is expected.
-	// The community CLI just treats it as a harmless env var.
-	b.WriteString("setenv CLIENT_CERT 0\n")
-	// The name OpenVPN Connect lists the imported profile under. Without it the app
-	// falls back to the file name, so every inbound's profile looks alike.
-	if name := settings.friendlyName(); name != "" {
-		b.WriteString(fmt.Sprintf("setenv FRIENDLY_NAME %q\n", name))
+	if certPair != nil {
+		// Personal cert-authenticated profile: embeds CA-signed <cert>/<key> so any
+		// OpenVPN client (including OpenVPN Connect iOS/Android/Desktop) connects
+		// without prompting for username/password.
+		if name := settings.friendlyName(); name != "" {
+			b.WriteString(fmt.Sprintf("setenv FRIENDLY_NAME %q\n", name+" (Direct)"))
+		}
+	} else {
+		b.WriteString("auth-user-pass\n")
+		// This profile authenticates by username/password only and carries no
+		// <cert>/<key> (the server runs `verify-client-cert optional` and accepts
+		// password-only peers too). OpenVPN Connect (openvpn3) otherwise rejects a
+		// cert-less profile with "missing external certificate".
+		b.WriteString("setenv CLIENT_CERT 0\n")
+		// The name OpenVPN Connect lists the imported profile under. Without it the app
+		// falls back to the file name, so every inbound's profile looks alike.
+		if name := settings.friendlyName(); name != "" {
+			b.WriteString(fmt.Sprintf("setenv FRIENDLY_NAME %q\n", name))
+		}
 	}
 	ciphers := s.effectiveCiphers(settings.dataCiphers())
 	_, legacyOK := s.cipherSupport()
@@ -1034,6 +1047,14 @@ func (s *OpenVpnService) GenerateClientConfig(inbound *model.Inbound, proto stri
 	b.WriteString("<ca>\n")
 	b.WriteString(strings.TrimSpace(caContent))
 	b.WriteString("\n</ca>\n")
+	if certPair != nil {
+		b.WriteString("<cert>\n")
+		b.WriteString(certPair.certPEM)
+		b.WriteString("\n</cert>\n")
+		b.WriteString("<key>\n")
+		b.WriteString(certPair.keyPEM)
+		b.WriteString("\n</key>\n")
+	}
 	if tcContent != "" {
 		b.WriteString("<tls-crypt>\n")
 		b.WriteString(tcContent)

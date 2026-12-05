@@ -1,11 +1,13 @@
 package sub
 
 import (
+	"encoding/json"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/mhsanaei/3x-ui/v2/database/model"
+	"github.com/mhsanaei/3x-ui/v2/web/service"
 )
 
 // The renderer's Remark already carries the device number and endpoint label, so the
@@ -160,5 +162,62 @@ func TestConfigFilenameIsSafe(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestOpenVpnConfigFilesOfferBothCertAndPassword(t *testing.T) {
+	var ovpnSvc service.OpenVpnService
+	caCert, caKey, srvCert, srvKey, tlsCrypt, err := ovpnSvc.GenerateSelfSignedCA()
+	if err != nil {
+		t.Fatalf("GenerateSelfSignedCA: %v", err)
+	}
+
+	buildInbound := func(includeCaKey bool) *model.Inbound {
+		keyVal := caKey
+		if !includeCaKey {
+			keyVal = ""
+		}
+		raw, err := json.Marshal(map[string]any{
+			"udpEnable":  true,
+			"tcpEnable":  false,
+			"caCert":     caCert,
+			"caKey":      keyVal,
+			"serverCert": srvCert,
+			"serverKey":  srvKey,
+			"tlsCrypt":   tlsCrypt,
+			"clients": []map[string]any{
+				{"id": "alice_vpn", "password": "pw1", "email": "alice", "enable": true},
+			},
+		})
+		if err != nil {
+			t.Fatalf("marshal settings: %v", err)
+		}
+		return &model.Inbound{
+			Id:       9,
+			Remark:   "home",
+			Protocol: model.OPENVPN,
+			Port:     1194,
+			Listen:   "203.0.113.5",
+			Settings: string(raw),
+		}
+	}
+
+	s := &SubService{address: "vpn.example.com", remarkModel: "-ieo"}
+
+	both := s.inboundConfigFiles(buildInbound(true), "alice", "vpn.example.com")
+	if len(both) != 2 {
+		t.Fatalf("expected 2 profiles (direct cert + shared password), got %d: %+v", len(both), both)
+	}
+	if both[0].Key != "ovpn-cert-9-udp-alice_vpn" || !strings.Contains(both[0].Content, "<cert>") || strings.Contains(both[0].Content, "auth-user-pass") {
+		t.Fatalf("first profile should be personal cert profile, got key=%q content:\n%s", both[0].Key, both[0].Content)
+	}
+	if both[1].Key != "ovpn-9-udp" || !strings.Contains(both[1].Content, "auth-user-pass") || strings.Contains(both[1].Content, "<cert>") {
+		t.Fatalf("second profile should be shared auth-user-pass profile, got key=%q content:\n%s", both[1].Key, both[1].Content)
+	}
+
+	// Without caKey, gracefully fall back to only the shared auth-user-pass file.
+	fallback := s.inboundConfigFiles(buildInbound(false), "alice", "vpn.example.com")
+	if len(fallback) != 1 || fallback[0].Key != "ovpn-9-udp" {
+		t.Fatalf("expected fallback to shared profile only, got %+v", fallback)
 	}
 }
