@@ -310,6 +310,7 @@
       outboundTestUrl: 'https://www.google.com/generate_204',
       oldOutboundTestUrl: 'https://www.google.com/generate_204',
       inboundTags: [],
+      clientEmails: [],
       // Tags of the SSH tunnels the panel manages. What lands in the Xray config
       // for one of these is a `socks` outbound (Xray core has no ssh outbound),
       // so this is the only way to tell an SSH outbound apart from a real socks
@@ -585,6 +586,7 @@
           this.oldXraySetting = xs;
           this.xraySetting = xs;
           this.inboundTags = result.inboundTags;
+          this.clientEmails = Array.isArray(result.clientEmails) ? result.clientEmails : [];
           this.outboundTestUrl = result.outboundTestUrl || 'https://www.google.com/generate_204';
           this.oldOutboundTestUrl = this.outboundTestUrl;
           this.saveBtnDisable = true;

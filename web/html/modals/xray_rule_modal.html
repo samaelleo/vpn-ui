@@ -80,15 +80,17 @@
         <a-button slot="addonAfter" size="small" icon="profile" class="geo-picker-addon-btn" title='{{ i18n "pages.xray.geoCategories.pickTooltip" }}' @click="ruleModal.pickGeo('geosite', 'domain')"></a-button>
       </a-input>
     </a-form-item>
-    <a-form-item>
-      <template slot="label">
-        <a-tooltip>
-          <template slot="title">
-            <span>{{ i18n "pages.xray.rules.useComma" }}</span>
-          </template> User <a-icon type="question-circle"></a-icon>
-        </a-tooltip>
-      </template>
-      <a-input v-model.trim="ruleModal.rule.user" placeholder="e.g. email address"></a-input>
+    <a-form-item label='User'>
+      <a-select
+        v-model="ruleModal.rule.user"
+        mode="tags"
+        allow-clear
+        :token-separators="[',']"
+        placeholder="e.g. email address"
+        :dropdown-class-name="themeSwitcher.currentTheme"
+      >
+        <a-select-option v-for="u in ruleModal.users" :key="u" :value="u">[[ u ]]</a-select-option>
+      </a-select>
     </a-form-item>
     <a-form-item>
       <template slot="label">
@@ -141,7 +143,7 @@
       vlessRoute: "",
       network: "",
       sourceIP: "",
-      user: "",
+      user: [],
       inboundTag: [],
       protocol: [],
       attrs: [],
@@ -175,7 +177,9 @@
         this.rule.vlessRoute = rule.vlessRoute;
         this.rule.network = rule.network;
         this.rule.sourceIP = rule.sourceIP ? rule.sourceIP.join(',') : [];
-        this.rule.user = rule.user ? rule.user.join(',') : [];
+        this.rule.user = Array.isArray(rule.user)
+          ? rule.user.map(s => String(s || '').trim()).filter(Boolean)
+          : (rule.user ? String(rule.user).split(',').map(s => s.trim()).filter(Boolean) : []);
         this.rule.inboundTag = rule.inboundTag;
         this.rule.protocol = rule.protocol;
         this.rule.attrs = rule.attrs ? Object.entries(rule.attrs) : [];
@@ -190,7 +194,7 @@
           vlessRoute: "",
           network: "",
           sourceIP: "",
-          user: "",
+          user: [],
           inboundTag: [],
           protocol: [],
           attrs: [],
@@ -213,6 +217,22 @@
       if (app.templateSettings.routing && app.templateSettings.routing.balancers) {
         this.balancerTags = ["", ...app.templateSettings.routing.balancers.filter((o) => !ObjectUtil.isEmpty(o.tag)).map(obj => obj.tag)];
       }
+      const userSet = new Set();
+      const collectedUsers = [];
+      const pushUser = (email) => {
+        const clean = String(email || '').trim();
+        if (!clean || userSet.has(clean.toLowerCase())) return;
+        userSet.add(clean.toLowerCase());
+        collectedUsers.push(clean);
+      };
+      (app.clientEmails || []).forEach(pushUser);
+      (app.templateSettings.inbounds || []).forEach(ib => {
+        const clients = ib && ib.settings && Array.isArray(ib.settings.clients) ? ib.settings.clients : [];
+        clients.forEach(cl => pushUser(cl && cl.email));
+      });
+      (this.rule.user || []).forEach(pushUser);
+      collectedUsers.sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+      this.users = collectedUsers;
     },
     close() {
       ruleModal.visible = false;
@@ -244,7 +264,9 @@
       rule.vlessRoute = value.vlessRoute;
       rule.network = value.network;
       rule.sourceIP = value.sourceIP.length > 0 ? value.sourceIP.split(',').map(s => s.trim()) : [];
-      rule.user = value.user.length > 0 ? value.user.split(',').map(s => s.trim()) : [];
+      rule.user = Array.isArray(value.user)
+        ? value.user.map(s => String(s || '').trim()).filter(Boolean)
+        : (value.user && value.user.length > 0 ? String(value.user).split(',').map(s => s.trim()).filter(Boolean) : []);
       rule.inboundTag = value.inboundTag;
       rule.protocol = value.protocol;
       rule.attrs = Object.fromEntries(value.attrs);

@@ -4054,6 +4054,48 @@ func (s *InboundService) GetInboundTags() (string, error) {
 	return string(tags), nil
 }
 
+// GetClientEmails returns the deduplicated, sorted list of panel client emails
+// across accounts and client traffic rows for Xray routing rule selection.
+func (s *InboundService) GetClientEmails() ([]string, error) {
+	db := database.GetDB()
+	if db == nil {
+		return []string{}, nil
+	}
+	seenLower := make(map[string]struct{})
+	emails := make([]string, 0)
+	collect := func(list []string) {
+		for _, e := range list {
+			trimmed := strings.TrimSpace(e)
+			if trimmed == "" {
+				continue
+			}
+			key := strings.ToLower(trimmed)
+			if _, exists := seenLower[key]; exists {
+				continue
+			}
+			seenLower[key] = struct{}{}
+			emails = append(emails, trimmed)
+		}
+	}
+
+	var accountEmails []string
+	if err := db.Model(&model.Account{}).Select("email").Find(&accountEmails).Error; err != nil && err != gorm.ErrRecordNotFound {
+		return nil, err
+	}
+	collect(accountEmails)
+
+	var trafficEmails []string
+	if err := db.Model(&xray.ClientTraffic{}).Distinct("email").Pluck("email", &trafficEmails).Error; err != nil && err != gorm.ErrRecordNotFound {
+		return nil, err
+	}
+	collect(trafficEmails)
+
+	sort.Slice(emails, func(i, j int) bool {
+		return strings.ToLower(emails[i]) < strings.ToLower(emails[j])
+	})
+	return emails, nil
+}
+
 func (s *InboundService) MigrationRemoveOrphanedTraffics() {
 	if err := removeOrphanedTraffics(database.GetDB()); err != nil {
 		logger.Warning("MigrationRemoveOrphanedTraffics - ", err)

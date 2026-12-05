@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/mhsanaei/3x-ui/v2/database/model"
+	"github.com/mhsanaei/3x-ui/v2/logger"
 	"github.com/mhsanaei/3x-ui/v2/util/common"
 	"github.com/mhsanaei/3x-ui/v2/web/service"
 
@@ -82,6 +83,11 @@ func (a *XraySettingController) getXraySetting(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "pages.settings.toasts.getSettings"), err)
 		return
 	}
+	clientEmails, err := a.InboundService.GetClientEmails()
+	if err != nil {
+		logger.Warning("GetClientEmails:", err)
+		clientEmails = []string{}
+	}
 	outboundTestUrl, _ := a.SettingService.GetXrayOutboundTestUrl()
 	if outboundTestUrl == "" {
 		outboundTestUrl = "https://www.google.com/generate_204"
@@ -89,6 +95,7 @@ func (a *XraySettingController) getXraySetting(c *gin.Context) {
 	xrayResponse := map[string]interface{}{
 		"xraySetting":     json.RawMessage(xraySetting),
 		"inboundTags":     json.RawMessage(inboundTags),
+		"clientEmails":    clientEmails,
 		"outboundTestUrl": outboundTestUrl,
 	}
 	result, err := json.Marshal(xrayResponse)
