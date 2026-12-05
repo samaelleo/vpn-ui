@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.9.21 — 2026-12-05
+
+### ✨ New: OpenVPN Config Download Modal in Clients Page
+- **Per-Client OpenVPN Endpoint (`openvpn_cert.go`, `inbound.go`):** Added `OpenVpnService.RenderClientConfigs` and `GET /panel/api/inbounds/:id/ovpn-configs` (with client ownership/permission checks) returning client `username`, `password`, and both `.ovpn` variants (`directConfig` with CA-signed client cert/key and `credConfig` with `auth-user-pass`) for each enabled transport.
+- **Clients Page Download Button & Modal (`ovpn_config_modal.html`, `clientActionIcons.html`, `clientActions.html`, `clients.html`):** Added an `OpenVPN Config` download action icon on OpenVPN client memberships opening a modal with copyable credentials, download/copy actions for both `.ovpn` files, and the subscription QR block, verified with `TestOpenVpnRenderClientConfigs` and template parsing tests.
+
 ## v1.9.20 — 2026-12-05
 
 ### ✨ New: Personal Certificate (Auto-Login) + Credential `.ovpn` Profiles
