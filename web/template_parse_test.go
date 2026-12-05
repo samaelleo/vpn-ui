@@ -76,6 +76,10 @@ func TestEditedTemplatesParse(t *testing.T) {
 		"html/index.html", // dashboard incl. the unsupported-distro warning modal
 		"html/admins.html",
 		"html/modals/admin_modal.html",
+		"html/modals/geo_categories_modal.html",
+		"html/modals/xray_rule_modal.html",
+		"html/modals/xray_dns_modal.html",
+		"html/xray.html",
 		"html/component/aSidebar.html", // permission-gated tabs
 	}
 	for _, f := range files {

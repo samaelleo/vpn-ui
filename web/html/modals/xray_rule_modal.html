@@ -9,7 +9,9 @@
           </template> Source IPs <a-icon type="question-circle"></a-icon>
         </a-tooltip>
       </template>
-      <a-input v-model.trim="ruleModal.rule.sourceIP" placeholder="e.g. 0.0.0.0/8, fc00::/7, geoip:ir"></a-input>
+      <a-input v-model.trim="ruleModal.rule.sourceIP" placeholder="e.g. 0.0.0.0/8, fc00::/7, geoip:ir">
+        <a-button slot="addonAfter" size="small" icon="profile" class="geo-picker-addon-btn" title='{{ i18n "pages.xray.geoCategories.pickTooltip" }}' @click="ruleModal.pickGeo('geoip', 'sourceIP')"></a-button>
+      </a-input>
     </a-form-item>
     <a-form-item>
       <template slot="label">
@@ -62,7 +64,9 @@
           </template> IP <a-icon type="question-circle"></a-icon>
         </a-tooltip>
       </template>
-      <a-input v-model.trim="ruleModal.rule.ip" placeholder="e.g. 0.0.0.0/8, fc00::/7, geoip:ir"></a-input>
+      <a-input v-model.trim="ruleModal.rule.ip" placeholder="e.g. 0.0.0.0/8, fc00::/7, geoip:ir">
+        <a-button slot="addonAfter" size="small" icon="profile" class="geo-picker-addon-btn" title='{{ i18n "pages.xray.geoCategories.pickTooltip" }}' @click="ruleModal.pickGeo('geoip', 'ip')"></a-button>
+      </a-input>
     </a-form-item>
     <a-form-item>
       <template slot="label">
@@ -72,7 +76,9 @@
           </template> Domain <a-icon type="question-circle"></a-icon>
         </a-tooltip>
       </template>
-      <a-input v-model.trim="ruleModal.rule.domain" placeholder="e.g. google.com, geosite:cn"></a-input>
+      <a-input v-model.trim="ruleModal.rule.domain" placeholder="e.g. google.com, geosite:cn">
+        <a-button slot="addonAfter" size="small" icon="profile" class="geo-picker-addon-btn" title='{{ i18n "pages.xray.geoCategories.pickTooltip" }}' @click="ruleModal.pickGeo('geosite', 'domain')"></a-button>
+      </a-input>
     </a-form-item>
     <a-form-item>
       <template slot="label">
@@ -214,6 +220,17 @@
     },
     loading(loading = true) {
       ruleModal.confirmLoading = loading;
+    },
+    pickGeo(kind, field) {
+      if (typeof geoCategoriesModal === 'undefined') return;
+      geoCategoriesModal.open({
+        kind,
+        apiBase: '/panel/api/custom-geo/inspect',
+        existingTokens: ruleModal.rule[field] || '',
+        onApply: (tokens) => {
+          ruleModal.rule[field] = geoCategoriesModal.mergeDelimitedString(ruleModal.rule[field], tokens, ', ');
+        },
+      });
     },
     getResult() {
       value = ruleModal.rule;

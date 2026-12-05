@@ -1,0 +1,691 @@
+{{define "modals/geoCategoriesModal"}}
+<a-modal
+  id="geo-categories-modal"
+  :visible="geoCategoriesModal.visible"
+  title='{{ i18n "pages.xray.geoCategories.title" }}'
+  width="820px"
+  :z-index="1100"
+  :closable="true"
+  :mask-closable="false"
+  :footer="null"
+  :class="[themeSwitcher.currentTheme, 'geo-cat-modal']"
+  @cancel="close"
+>
+  <a-spin :spinning="geoCategoriesModal.filesLoading || geoCategoriesModal.categoriesLoading">
+    <div class="geo-cat-toolbar">
+      <a-select
+        v-model="geoCategoriesModal.selectedFile"
+        class="geo-cat-file-select"
+        :dropdown-class-name="themeSwitcher.currentTheme"
+        :disabled="geoCategoriesModal.files.length === 0"
+        placeholder='{{ i18n "pages.xray.geoCategories.emptyFiles" }}'
+        @change="onFileChange"
+      >
+        <a-select-option v-for="f in geoCategoriesModal.files" :key="f.fileName" :value="f.fileName">
+          [[ f.fileName ]]
+        </a-select-option>
+      </a-select>
+      <a-input-search
+        v-model="geoCategoriesModal.categorySearch"
+        class="geo-cat-search"
+        allow-clear
+        placeholder='{{ i18n "pages.xray.geoCategories.searchCategory" }}'
+        @input="onCategorySearchInput"
+      ></a-input-search>
+      <a-button
+        class="geo-cat-select-found"
+        :disabled="filteredCategories.length === 0"
+        @click="toggleFoundCategories"
+      >
+        <span v-if="allFilteredSelected">{{ i18n "pages.xray.geoCategories.unselectFound" }}</span>
+        <span v-else>{{ i18n "pages.xray.geoCategories.selectFound" }}</span>
+        ([[ filteredCategories.length ]])
+      </a-button>
+    </div>
+
+    <div class="geo-cat-meta-row">
+      <span v-if="geoCategoriesModal.selectedFile && geoCategoriesModal.categories.length >= 0 && !geoCategoriesModal.categoriesLoading">
+        [[ geoCategoriesModal.categories.length.toLocaleString() ]] {{ i18n "pages.xray.geoCategories.categoriesLabel" }}
+        · [[ formatSizeMb(geoCategoriesModal.sizeBytes) ]] MB
+        <template v-if="geoCategoriesModal.updatedAtMs">
+          · {{ i18n "pages.xray.geoCategories.updated" }} [[ formatUpdated(geoCategoriesModal.updatedAtMs) ]]
+        </template>
+      </span>
+    </div>
+
+    <div class="geo-cat-panes">
+      <div class="geo-cat-left-pane" @scroll="onLeftScroll">
+        <div v-if="filteredCategories.length === 0 && !geoCategoriesModal.categoriesLoading" class="geo-cat-empty">
+          {{ i18n "pages.xray.geoCategories.emptyItems" }}
+        </div>
+        <div
+          v-for="cat in displayedCategories"
+          :key="cat.name"
+          class="geo-cat-row"
+          :class="{ 'is-active': geoCategoriesModal.activeCategory === cat.name, 'is-checked': isCategoryChecked(cat.name) }"
+          @click="inspectCategory(cat.name)"
+        >
+          <div class="geo-cat-row-left">
+            <a-checkbox
+              :checked="isCategoryChecked(cat.name)"
+              @click.stop
+              @change="toggleCategory(cat.name)"
+            ></a-checkbox>
+            <span class="geo-cat-name">[[ cat.name ]]</span>
+            <span v-if="isCategoryAlreadyInField(cat.name)" class="geo-cat-in-field-dot" title="Already in field"></span>
+          </div>
+          <span class="geo-cat-count">[[ cat.count.toLocaleString() ]]</span>
+        </div>
+        <div v-if="displayedCategories.length < filteredCategories.length" class="geo-cat-more-hint">
+          <a-button type="link" size="small" @click="geoCategoriesModal.visibleCategoryLimit += 300">
+            {{ i18n "pages.xray.geoCategories.loadMore" }} ([[ filteredCategories.length - displayedCategories.length ]])
+          </a-button>
+        </div>
+      </div>
+
+      <div class="geo-cat-right-pane">
+        <div v-if="!geoCategoriesModal.activeCategory" class="geo-cat-placeholder">
+          {{ i18n "pages.xray.geoCategories.pickPrompt" }}
+        </div>
+        <template v-else>
+          <div class="geo-cat-items-header">
+            <div class="geo-cat-items-title">
+              <a-tag color="blue" style="margin:0;">[[ currentToken(geoCategoriesModal.activeCategory) ]]</a-tag>
+              <span class="geo-cat-items-total">[[ geoCategoriesModal.itemsTotal.toLocaleString() ]]</span>
+            </div>
+            <a-input
+              v-model="geoCategoriesModal.itemQuery"
+              size="small"
+              allow-clear
+              class="geo-cat-items-search"
+              placeholder='{{ i18n "pages.xray.geoCategories.searchItems" }}'
+              @input="onItemQueryChange"
+            ></a-input>
+          </div>
+          <a-spin :spinning="geoCategoriesModal.itemsLoading" class="geo-cat-items-spin">
+            <div class="geo-cat-items-list">
+              <div v-if="!geoCategoriesModal.itemsLoading && geoCategoriesModal.items.length === 0" class="geo-cat-empty">
+                {{ i18n "pages.xray.geoCategories.emptyItems" }}
+              </div>
+              <div v-for="(it, idx) in geoCategoriesModal.items" :key="idx" class="geo-cat-item-row">
+                <span v-if="it.type && it.type !== 'cidr'" class="geo-cat-type-badge" :class="'type-' + it.type">[[ it.type ]]</span>
+                <span class="geo-cat-item-value">[[ it.value ]]</span>
+              </div>
+              <div v-if="geoCategoriesModal.itemsHasMore" class="geo-cat-load-more">
+                <a-button size="small" :loading="geoCategoriesModal.itemsLoading" @click="loadMoreItems">
+                  {{ i18n "pages.xray.geoCategories.loadMore" }} ([[ (geoCategoriesModal.itemsTotal - geoCategoriesModal.items.length).toLocaleString() ]])
+                </a-button>
+              </div>
+            </div>
+          </a-spin>
+        </template>
+      </div>
+    </div>
+
+    <div class="geo-cat-footer">
+      <div class="geo-cat-hint">
+        <span>{{ i18n "pages.xray.geoCategories.hint" }}</span>
+        <a-tag v-if="geoCategoriesModal.selectedTokens.length > 0" color="green" style="margin-left:8px;">
+          [[ geoCategoriesModal.selectedTokens.length ]]
+        </a-tag>
+      </div>
+      <div class="geo-cat-actions">
+        <a-button @click="close">{{ i18n "close" }}</a-button>
+        <a-button type="primary" :disabled="geoCategoriesModal.selectedTokens.length === 0" @click="apply">
+          {{ i18n "pages.xray.geoCategories.apply" }}
+        </a-button>
+      </div>
+    </div>
+  </a-spin>
+</a-modal>
+
+<style>
+  .geo-picker-addon-btn {
+    border: none;
+    background: transparent;
+    box-shadow: none;
+    padding: 0 4px;
+  }
+  .geo-cat-modal .ant-modal-body {
+    padding: 16px 20px 18px;
+  }
+  .geo-cat-toolbar {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .geo-cat-file-select {
+    width: 190px;
+    flex-shrink: 0;
+  }
+  .geo-cat-search {
+    flex: 1;
+    min-width: 160px;
+  }
+  .geo-cat-select-found {
+    flex-shrink: 0;
+  }
+  .geo-cat-meta-row {
+    min-height: 20px;
+    margin: 6px 0 8px;
+    font-size: 12px;
+    text-align: right;
+    opacity: 0.72;
+  }
+  .geo-cat-panes {
+    display: flex;
+    gap: 12px;
+    height: 400px;
+  }
+  .geo-cat-left-pane,
+  .geo-cat-right-pane {
+    border: 1px solid #d9d9d9;
+    border-radius: 6px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    background: #fafafa;
+  }
+  .geo-cat-left-pane {
+    flex: 0 0 40%;
+    overflow-y: auto;
+  }
+  .geo-cat-right-pane {
+    flex: 1;
+    min-width: 0;
+  }
+  .geo-cat-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 7px 12px;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+    cursor: pointer;
+    user-select: none;
+    transition: background-color 0.15s ease;
+  }
+  .geo-cat-row:hover {
+    background: rgba(0, 135, 113, 0.08);
+  }
+  .geo-cat-row.is-active {
+    background: rgba(0, 135, 113, 0.16);
+  }
+  .geo-cat-row-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .geo-cat-name {
+    font-size: 13px;
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .geo-cat-in-field-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--color-primary-100, #008771);
+    flex-shrink: 0;
+  }
+  .geo-cat-count {
+    font-size: 12px;
+    opacity: 0.65;
+    font-variant-numeric: tabular-nums;
+    margin-left: 8px;
+    flex-shrink: 0;
+  }
+  .geo-cat-placeholder,
+  .geo-cat-empty {
+    margin: auto;
+    padding: 24px;
+    text-align: center;
+    opacity: 0.6;
+    font-size: 13px;
+  }
+  .geo-cat-items-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 12px;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+  }
+  .geo-cat-items-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .geo-cat-items-total {
+    font-size: 12px;
+    opacity: 0.7;
+    font-variant-numeric: tabular-nums;
+  }
+  .geo-cat-items-search {
+    width: 180px;
+  }
+  .geo-cat-items-spin {
+    flex: 1;
+    overflow: hidden;
+  }
+  .geo-cat-items-spin .ant-spin-container {
+    height: 100%;
+  }
+  .geo-cat-items-list {
+    height: 100%;
+    max-height: 356px;
+    overflow-y: auto;
+    padding: 4px 0;
+  }
+  .geo-cat-item-row {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    padding: 4px 12px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 12px;
+    line-height: 1.5;
+    word-break: break-all;
+  }
+  .geo-cat-item-row:hover {
+    background: rgba(0, 0, 0, 0.03);
+  }
+  .geo-cat-type-badge {
+    font-size: 10px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    text-transform: lowercase;
+    flex-shrink: 0;
+    background: rgba(0, 135, 113, 0.12);
+    color: #008771;
+  }
+  .geo-cat-type-badge.type-full {
+    background: rgba(24, 144, 255, 0.14);
+    color: #1890ff;
+  }
+  .geo-cat-type-badge.type-regexp {
+    background: rgba(250, 140, 22, 0.14);
+    color: #fa8c16;
+  }
+  .geo-cat-type-badge.type-keyword {
+    background: rgba(114, 46, 209, 0.14);
+    color: #722ed1;
+  }
+  .geo-cat-load-more,
+  .geo-cat-more-hint {
+    text-align: center;
+    padding: 8px;
+  }
+  .geo-cat-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 14px;
+    gap: 12px;
+  }
+  .geo-cat-hint {
+    font-size: 12px;
+    opacity: 0.72;
+  }
+  .geo-cat-actions {
+    display: flex;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  /* Dark theme overrides */
+  .dark.geo-cat-modal .geo-cat-left-pane,
+  .dark.geo-cat-modal .geo-cat-right-pane {
+    background: var(--dark-color-surface-100, #151f31);
+    border-color: var(--dark-color-stroke, #2c3950);
+  }
+  .dark.geo-cat-modal .geo-cat-row {
+    border-bottom-color: rgba(255, 255, 255, 0.07);
+  }
+  .dark.geo-cat-modal .geo-cat-row:hover {
+    background: var(--dark-color-surface-200, #222d42);
+  }
+  .dark.geo-cat-modal .geo-cat-row.is-active {
+    background: rgba(0, 135, 113, 0.24);
+  }
+  .dark.geo-cat-modal .geo-cat-items-header {
+    border-bottom-color: rgba(255, 255, 255, 0.08);
+  }
+  .dark.geo-cat-modal .geo-cat-item-row:hover {
+    background: rgba(255, 255, 255, 0.04);
+  }
+  .dark.geo-cat-modal .geo-cat-type-badge {
+    background: rgba(58, 211, 186, 0.15);
+    color: #3ad3ba;
+  }
+  .dark.geo-cat-modal .geo-cat-type-badge.type-full {
+    background: rgba(82, 159, 255, 0.18);
+    color: #529fff;
+  }
+  .dark.geo-cat-modal .geo-cat-type-badge.type-regexp {
+    background: rgba(255, 160, 49, 0.18);
+    color: #ffa031;
+  }
+  .dark.geo-cat-modal .geo-cat-type-badge.type-keyword {
+    background: rgba(217, 136, 205, 0.18);
+    color: #d988cd;
+  }
+
+  @media (max-width: 720px) {
+    .geo-cat-toolbar {
+      flex-wrap: wrap;
+    }
+    .geo-cat-file-select {
+      width: 100%;
+    }
+    .geo-cat-panes {
+      flex-direction: column;
+      height: auto;
+    }
+    .geo-cat-left-pane {
+      flex: none;
+      max-height: 220px;
+    }
+    .geo-cat-right-pane {
+      flex: none;
+      height: 260px;
+    }
+  }
+</style>
+
+<script>
+  const geoCategoriesModal = {
+    visible: false,
+    kind: '',
+    apiBase: '/panel/api/custom-geo/inspect',
+    files: [],
+    filesLoading: false,
+    selectedFile: '',
+    categories: [],
+    categoriesLoading: false,
+    categorySearch: '',
+    visibleCategoryLimit: 300,
+    sizeBytes: 0,
+    updatedAtMs: 0,
+    activeCategory: '',
+    items: [],
+    itemsTotal: 0,
+    itemsHasMore: false,
+    itemsLoading: false,
+    itemQuery: '',
+    selectedTokens: [],
+    existingSet: {},
+    onApply: null,
+    _itemSearchTimer: null,
+
+    tokenFor(fileName, kind, category) {
+      const cat = String(category || '').toLowerCase();
+      if (!fileName || !cat) return '';
+      if (fileName === 'geoip.dat') return 'geoip:' + cat;
+      if (fileName === 'geosite.dat') return 'geosite:' + cat;
+      return 'ext:' + fileName + ':' + cat;
+    },
+
+    parseTokens(raw) {
+      if (Array.isArray(raw)) {
+        return raw.map(s => String(s || '').trim()).filter(Boolean);
+      }
+      return String(raw || '')
+        .split(/[\r\n,]+/)
+        .map(s => s.trim())
+        .filter(Boolean);
+    },
+
+    mergeDelimitedString(currentStr, newTokens, separator = ', ') {
+      const merged = this.mergeTokenArray(this.parseTokens(currentStr), newTokens);
+      return merged.join(separator);
+    },
+
+    mergeTokenArray(currentArr, newTokens) {
+      const seen = new Set();
+      const out = [];
+      const pushUnique = (tok) => {
+        const clean = String(tok || '').trim();
+        if (!clean || seen.has(clean)) return;
+        seen.add(clean);
+        out.push(clean);
+      };
+      (Array.isArray(currentArr) ? currentArr : []).forEach(pushUnique);
+      (Array.isArray(newTokens) ? newTokens : []).forEach(pushUnique);
+      return out;
+    },
+
+    open({ kind = '', apiBase = '/panel/api/custom-geo/inspect', existingTokens = [], onApply = null } = {}) {
+      this.kind = kind || '';
+      this.apiBase = apiBase || '/panel/api/custom-geo/inspect';
+      this.files = [];
+      this.selectedFile = '';
+      this.categories = [];
+      this.categorySearch = '';
+      this.visibleCategoryLimit = 300;
+      this.sizeBytes = 0;
+      this.updatedAtMs = 0;
+      this.activeCategory = '';
+      this.items = [];
+      this.itemsTotal = 0;
+      this.itemsHasMore = false;
+      this.itemQuery = '';
+      this.selectedTokens = [];
+      this.existingSet = {};
+      this.parseTokens(existingTokens).forEach(t => {
+        this.existingSet[t.toLowerCase()] = true;
+      });
+      this.onApply = typeof onApply === 'function' ? onApply : null;
+      this.visible = true;
+      geoCategoriesModalApp.loadFiles();
+    },
+
+    close() {
+      if (this._itemSearchTimer) {
+        clearTimeout(this._itemSearchTimer);
+        this._itemSearchTimer = null;
+      }
+      this.visible = false;
+    },
+  };
+
+  const geoCategoriesModalApp = new Vue({
+    delimiters: ['[[', ']]'],
+    el: '#geo-categories-modal',
+    data: {
+      themeSwitcher,
+      geoCategoriesModal,
+    },
+    computed: {
+      filteredCategories() {
+        const q = String(this.geoCategoriesModal.categorySearch || '').trim().toLowerCase();
+        const cats = this.geoCategoriesModal.categories || [];
+        if (!q) return cats;
+        return cats.filter(c => c.name.includes(q));
+      },
+      displayedCategories() {
+        return this.filteredCategories.slice(0, this.geoCategoriesModal.visibleCategoryLimit);
+      },
+      allFilteredSelected() {
+        const list = this.filteredCategories;
+        if (!list.length) return false;
+        const sel = new Set(this.geoCategoriesModal.selectedTokens);
+        return list.every(c => sel.has(this.currentToken(c.name)));
+      },
+    },
+    methods: {
+      currentToken(catName) {
+        return this.geoCategoriesModal.tokenFor(
+          this.geoCategoriesModal.selectedFile,
+          this.geoCategoriesModal.kind,
+          catName
+        );
+      },
+      isCategoryChecked(catName) {
+        const tok = this.currentToken(catName);
+        return this.geoCategoriesModal.selectedTokens.includes(tok);
+      },
+      isCategoryAlreadyInField(catName) {
+        const tok = this.currentToken(catName).toLowerCase();
+        return Boolean(this.geoCategoriesModal.existingSet[tok]);
+      },
+      toggleCategory(catName) {
+        const tok = this.currentToken(catName);
+        if (!tok) return;
+        const idx = this.geoCategoriesModal.selectedTokens.indexOf(tok);
+        if (idx >= 0) {
+          this.geoCategoriesModal.selectedTokens.splice(idx, 1);
+        } else {
+          this.geoCategoriesModal.selectedTokens.push(tok);
+        }
+      },
+      toggleFoundCategories() {
+        const list = this.filteredCategories;
+        if (!list.length) return;
+        const tokens = list.map(c => this.currentToken(c.name)).filter(Boolean);
+        const removeAll = this.allFilteredSelected;
+        if (removeAll) {
+          const drop = new Set(tokens);
+          this.geoCategoriesModal.selectedTokens = this.geoCategoriesModal.selectedTokens.filter(t => !drop.has(t));
+        } else {
+          this.geoCategoriesModal.selectedTokens = this.geoCategoriesModal.mergeTokenArray(
+            this.geoCategoriesModal.selectedTokens,
+            tokens
+          );
+        }
+      },
+      onCategorySearchInput() {
+        this.geoCategoriesModal.visibleCategoryLimit = 300;
+      },
+      onLeftScroll(e) {
+        const el = e && e.target;
+        if (!el) return;
+        if (el.scrollTop + el.clientHeight >= el.scrollHeight - 120) {
+          if (this.geoCategoriesModal.visibleCategoryLimit < this.filteredCategories.length) {
+            this.geoCategoriesModal.visibleCategoryLimit += 300;
+          }
+        }
+      },
+      formatSizeMb(bytes) {
+        const n = Number(bytes) || 0;
+        return (n / (1024 * 1024)).toFixed(2);
+      },
+      formatUpdated(ms) {
+        if (!ms) return '';
+        try {
+          return new Date(ms).toLocaleString();
+        } catch (e) {
+          return '';
+        }
+      },
+      async loadFiles() {
+        this.geoCategoriesModal.filesLoading = true;
+        try {
+          const params = this.geoCategoriesModal.kind ? { kind: this.geoCategoriesModal.kind } : {};
+          const msg = await HttpUtil.get(this.geoCategoriesModal.apiBase + '/files', params);
+          const list = (msg && msg.success && Array.isArray(msg.obj)) ? msg.obj : [];
+          this.geoCategoriesModal.files = list;
+          if (list.length > 0) {
+            const preferred = this.geoCategoriesModal.kind === 'geoip' ? 'geoip.dat'
+              : (this.geoCategoriesModal.kind === 'geosite' ? 'geosite.dat' : '');
+            const hit = list.find(f => f.fileName === preferred) || list[0];
+            this.geoCategoriesModal.selectedFile = hit.fileName;
+            await this.loadCategories();
+          }
+        } finally {
+          this.geoCategoriesModal.filesLoading = false;
+        }
+      },
+      async onFileChange() {
+        this.geoCategoriesModal.categorySearch = '';
+        this.geoCategoriesModal.visibleCategoryLimit = 300;
+        this.geoCategoriesModal.activeCategory = '';
+        this.geoCategoriesModal.items = [];
+        this.geoCategoriesModal.itemsTotal = 0;
+        this.geoCategoriesModal.itemsHasMore = false;
+        this.geoCategoriesModal.itemQuery = '';
+        await this.loadCategories();
+      },
+      async loadCategories() {
+        const file = this.geoCategoriesModal.selectedFile;
+        if (!file) return;
+        this.geoCategoriesModal.categoriesLoading = true;
+        try {
+          const params = { file };
+          if (this.geoCategoriesModal.kind) params.kind = this.geoCategoriesModal.kind;
+          const msg = await HttpUtil.get(this.geoCategoriesModal.apiBase + '/categories', params);
+          if (msg && msg.success && msg.obj) {
+            this.geoCategoriesModal.categories = Array.isArray(msg.obj.categories) ? msg.obj.categories : [];
+            this.geoCategoriesModal.sizeBytes = msg.obj.sizeBytes || 0;
+            this.geoCategoriesModal.updatedAtMs = msg.obj.updatedAtMs || 0;
+          } else {
+            this.geoCategoriesModal.categories = [];
+            this.geoCategoriesModal.sizeBytes = 0;
+            this.geoCategoriesModal.updatedAtMs = 0;
+          }
+        } finally {
+          this.geoCategoriesModal.categoriesLoading = false;
+        }
+      },
+      async inspectCategory(catName) {
+        if (!catName) return;
+        this.geoCategoriesModal.activeCategory = catName;
+        this.geoCategoriesModal.itemQuery = '';
+        await this.fetchItems(0, false);
+      },
+      onItemQueryChange() {
+        if (this.geoCategoriesModal._itemSearchTimer) {
+          clearTimeout(this.geoCategoriesModal._itemSearchTimer);
+        }
+        this.geoCategoriesModal._itemSearchTimer = setTimeout(() => {
+          this.fetchItems(0, false);
+        }, 220);
+      },
+      async loadMoreItems() {
+        await this.fetchItems(this.geoCategoriesModal.items.length, true);
+      },
+      async fetchItems(offset, append) {
+        const file = this.geoCategoriesModal.selectedFile;
+        const category = this.geoCategoriesModal.activeCategory;
+        if (!file || !category) return;
+        this.geoCategoriesModal.itemsLoading = true;
+        try {
+          const params = {
+            file,
+            category,
+            offset: offset || 0,
+            limit: 200,
+          };
+          if (this.geoCategoriesModal.kind) params.kind = this.geoCategoriesModal.kind;
+          if (this.geoCategoriesModal.itemQuery) params.q = this.geoCategoriesModal.itemQuery;
+          const msg = await HttpUtil.get(this.geoCategoriesModal.apiBase + '/items', params);
+          if (msg && msg.success && msg.obj) {
+            const batch = Array.isArray(msg.obj.items) ? msg.obj.items : [];
+            this.geoCategoriesModal.items = append ? this.geoCategoriesModal.items.concat(batch) : batch;
+            this.geoCategoriesModal.itemsTotal = msg.obj.total || 0;
+            this.geoCategoriesModal.itemsHasMore = Boolean(msg.obj.hasMore);
+          } else if (!append) {
+            this.geoCategoriesModal.items = [];
+            this.geoCategoriesModal.itemsTotal = 0;
+            this.geoCategoriesModal.itemsHasMore = false;
+          }
+        } finally {
+          this.geoCategoriesModal.itemsLoading = false;
+        }
+      },
+      apply() {
+        if (this.geoCategoriesModal.onApply) {
+          this.geoCategoriesModal.onApply(this.geoCategoriesModal.selectedTokens.slice());
+        }
+        this.geoCategoriesModal.close();
+      },
+      close() {
+        this.geoCategoriesModal.close();
+      },
+    },
+  });
+</script>
+{{end}}

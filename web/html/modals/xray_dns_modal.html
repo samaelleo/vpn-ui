@@ -19,6 +19,7 @@
     <a-divider :style="{ margin: '5px 0' }"></a-divider>
     <a-form-item label='{{ i18n "pages.xray.dns.domains" }}'>
       <a-button icon="plus" size="small" type="primary" @click="dnsModal.dnsServer.domains.push('')"></a-button>
+      <a-button icon="profile" size="small" style="margin-left: 6px;" title='{{ i18n "pages.xray.geoCategories.pickTooltip" }}' @click="dnsModal.pickGeo('geosite', 'domains')"></a-button>
       <template v-for="(domain, index) in dnsModal.dnsServer.domains">
         <a-input v-model.trim="dnsModal.dnsServer.domains[index]">
           <a-button icon="minus" size="small" slot="addonAfter"
@@ -28,6 +29,7 @@
     </a-form-item>
     <a-form-item label='{{ i18n "pages.xray.dns.expectIPs"}}'>
       <a-button icon="plus" size="small" type="primary" @click="dnsModal.dnsServer.expectIPs.push('')"></a-button>
+      <a-button icon="profile" size="small" style="margin-left: 6px;" title='{{ i18n "pages.xray.geoCategories.pickTooltip" }}' @click="dnsModal.pickGeo('geoip', 'expectIPs')"></a-button>
       <template v-for="(domain, index) in dnsModal.dnsServer.expectIPs">
         <a-input v-model.trim="dnsModal.dnsServer.expectIPs[index]">
           <a-button icon="minus" size="small" slot="addonAfter"
@@ -37,6 +39,7 @@
     </a-form-item>
     <a-form-item label='{{ i18n "pages.xray.dns.unexpectIPs"}}'>
       <a-button icon="plus" size="small" type="primary" @click="dnsModal.dnsServer.unexpectedIPs.push('')"></a-button>
+      <a-button icon="profile" size="small" style="margin-left: 6px;" title='{{ i18n "pages.xray.geoCategories.pickTooltip" }}' @click="dnsModal.pickGeo('geoip', 'unexpectedIPs')"></a-button>
       <template v-for="(domain, index) in dnsModal.dnsServer.unexpectedIPs">
         <a-input v-model.trim="dnsModal.dnsServer.unexpectedIPs[index]">
           <a-button icon="minus" size="small" slot="addonAfter"
@@ -115,6 +118,21 @@
     },
     close() {
       dnsModal.visible = false;
+    },
+    pickGeo(kind, field) {
+      if (typeof geoCategoriesModal === 'undefined') return;
+      if (!Array.isArray(dnsModal.dnsServer[field])) {
+        dnsModal.dnsServer[field] = [];
+      }
+      geoCategoriesModal.open({
+        kind,
+        apiBase: '/panel/api/custom-geo/inspect',
+        existingTokens: dnsModal.dnsServer[field],
+        onApply: (tokens) => {
+          const cleaned = dnsModal.dnsServer[field].filter(s => String(s || '').trim() !== '');
+          dnsModal.dnsServer[field] = geoCategoriesModal.mergeTokenArray(cleaned, tokens);
+        },
+      });
     },
   };
   new Vue({

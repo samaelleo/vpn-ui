@@ -95,6 +95,9 @@
             :rows="3"
             placeholder="chatgpt.com&#10;*.openai.com&#10;geosite:openai"
         ></a-textarea>
+        <div style="margin-top:4px;">
+            <a-button size="small" icon="profile" @click="pickSmartDnsGeo('domains')">{{ i18n "pages.xray.geoCategories.title" }}</a-button>
+        </div>
     </a-form-item>
     <a-form-item>
         <template slot="label">
@@ -107,6 +110,9 @@
             :rows="2"
             placeholder="ext:geosite_IR.dat:ir&#10;*.ir"
         ></a-textarea>
+        <div style="margin-top:4px;">
+            <a-button size="small" icon="profile" @click="pickSmartDnsGeo('bypassDomains')">{{ i18n "pages.xray.geoCategories.title" }}</a-button>
+        </div>
     </a-form-item>
     <a-form-item label="Proxy Ports">
         <a-input

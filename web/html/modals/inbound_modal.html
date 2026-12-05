@@ -1297,6 +1297,20 @@
                     }
                 } catch (e) { /* keep seeded preset fallback */ }
             },
+            pickSmartDnsGeo(field) {
+                if (typeof geoCategoriesModal === 'undefined') return;
+                if (!inModal.inbound || !inModal.inbound.settings) return;
+                const current = Array.isArray(inModal.inbound.settings[field]) ? inModal.inbound.settings[field] : [];
+                geoCategoriesModal.open({
+                    kind: 'geosite',
+                    apiBase: '/panel/api/inbounds/geo',
+                    existingTokens: current,
+                    onApply: (tokens) => {
+                        const next = geoCategoriesModal.mergeTokenArray(current, tokens);
+                        this.$set(inModal.inbound.settings, field, next);
+                    },
+                });
+            },
             generateSstpCert() {
                 // The native Windows SSTP client handles self-signed certs poorly,
                 // so warn before generating one (unlike OpenConnect/ocserv).

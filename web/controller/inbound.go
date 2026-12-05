@@ -159,6 +159,9 @@ func (a *InboundController) initRouter(g *gin.RouterGroup) {
 
 	g.GET("/smartdns/presets", read, a.getSmartDnsPresets)
 	g.GET("/smartdns/meta", read, a.getSmartDnsMeta)
+	g.GET("/geo/files", read, handleGeoInspectFiles)
+	g.GET("/geo/categories", read, handleGeoInspectCategories)
+	g.GET("/geo/items", read, handleGeoInspectItems)
 	g.GET("/smartdns/:id/ips", read, owns, a.getSmartDnsClientIPs)
 	g.POST("/smartdns/:id/ips/add", requirePerm(model.PermEditClient), owns, a.addSmartDnsClientIP)
 	g.POST("/smartdns/ips/:ipId/del", requirePerm(model.PermEditClient), a.delSmartDnsClientIP)

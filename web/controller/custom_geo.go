@@ -30,6 +30,9 @@ func (a *CustomGeoController) initRouter(g *gin.RouterGroup) {
 	// by the Xray routing editor, which has nothing to do with the overview.
 	g.GET("/list", a.list)
 	g.GET("/aliases", a.aliases)
+	g.GET("/inspect/files", handleGeoInspectFiles)
+	g.GET("/inspect/categories", handleGeoInspectCategories)
+	g.GET("/inspect/items", handleGeoInspectItems)
 	// The writes are offered only from that dialog, so they additionally require the
 	// bit that turns the overview into a page that can act. An AND on top of the
 	// group's PermXraySettings, never a way around it.
@@ -86,6 +89,44 @@ func (a *CustomGeoController) list(c *gin.Context) {
 		return
 	}
 	jsonObj(c, list, nil)
+}
+
+var sharedGeoInspectService service.GeoInspectService
+
+func handleGeoInspectFiles(c *gin.Context) {
+	files, err := sharedGeoInspectService.ListGeoFiles(c.Query("kind"))
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		return
+	}
+	jsonObj(c, files, nil)
+}
+
+func handleGeoInspectCategories(c *gin.Context) {
+	res, err := sharedGeoInspectService.GetGeoFileCategories(c.Query("file"), c.Query("kind"))
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), mapCustomGeoErr(c, err))
+		return
+	}
+	jsonObj(c, res, nil)
+}
+
+func handleGeoInspectItems(c *gin.Context) {
+	offset, _ := strconv.Atoi(c.Query("offset"))
+	limit, _ := strconv.Atoi(c.Query("limit"))
+	res, err := sharedGeoInspectService.GetGeoCategoryItems(
+		c.Query("file"),
+		c.Query("kind"),
+		c.Query("category"),
+		c.Query("q"),
+		offset,
+		limit,
+	)
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), mapCustomGeoErr(c, err))
+		return
+	}
+	jsonObj(c, res, nil)
 }
 
 func (a *CustomGeoController) aliases(c *gin.Context) {
