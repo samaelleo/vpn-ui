@@ -156,3 +156,49 @@ func TestOpenVpnRadiusCertProof(t *testing.T) {
 		t.Fatalf("proof did not bind secret")
 	}
 }
+
+func TestOpenVpnRenderClientConfigs(t *testing.T) {
+	var svc OpenVpnService
+	caCert, caKey, srvCert, srvKey, tlsCrypt, err := svc.GenerateSelfSignedCA()
+	if err != nil {
+		t.Fatalf("GenerateSelfSignedCA: %v", err)
+	}
+	raw, _ := json.Marshal(map[string]any{
+		"udpEnable":  true,
+		"tcpEnable":  false,
+		"caCert":     caCert,
+		"caKey":      caKey,
+		"serverCert": srvCert,
+		"serverKey":  srvKey,
+		"tlsCrypt":   tlsCrypt,
+		"clients": []map[string]any{
+			{"id": "alice_vpn", "password": "pw1", "email": "alice", "enable": true},
+		},
+	})
+	in := &model.Inbound{
+		Id:       11,
+		Remark:   "edge",
+		Protocol: model.OPENVPN,
+		Port:     1194,
+		Listen:   "203.0.113.10",
+		Settings: string(raw),
+	}
+
+	arts, err := svc.RenderClientConfigs(in, "alice", "vpn.example.com")
+	if err != nil {
+		t.Fatalf("RenderClientConfigs: %v", err)
+	}
+	if len(arts) != 1 {
+		t.Fatalf("expected 1 transport artifact (udp), got %d", len(arts))
+	}
+	a := arts[0]
+	if a.Proto != "udp" || a.Username != "alice_vpn" || a.Password != "pw1" {
+		t.Fatalf("unexpected credentials/proto: %+v", a)
+	}
+	if a.DirectFilename != "alice_vpn-udp-direct.ovpn" || !strings.Contains(a.DirectConfig, "<cert>") {
+		t.Fatalf("expected direct cert .ovpn, got filename=%q", a.DirectFilename)
+	}
+	if a.CredFilename != "alice_vpn-udp.ovpn" || !strings.Contains(a.CredConfig, "auth-user-pass") {
+		t.Fatalf("expected credential .ovpn, got filename=%q", a.CredFilename)
+	}
+}

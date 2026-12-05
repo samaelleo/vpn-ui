@@ -79,6 +79,7 @@ func TestEditedTemplatesParse(t *testing.T) {
 		"html/modals/geo_categories_modal.html",
 		"html/modals/xray_rule_modal.html",
 		"html/modals/xray_dns_modal.html",
+		"html/modals/ovpn_config_modal.html",
 		"html/xray.html",
 		"html/component/aSidebar.html", // permission-gated tabs
 	}

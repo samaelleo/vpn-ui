@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"math/big"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 
@@ -188,4 +189,84 @@ func (s *OpenVpnService) GenerateClientCertConfig(inbound *model.Inbound, proto,
 		return "", err
 	}
 	return s.generateClientConfig(inbound, proto, panelHost, pair)
+}
+
+// OpenVpnClientConfigArtifact holds both the auto-login certificate .ovpn profile
+// and the username/password .ovpn profile for one transport of an OpenVPN inbound.
+type OpenVpnClientConfigArtifact struct {
+	Proto          string `json:"proto"`
+	Username       string `json:"username"`
+	Password       string `json:"password"`
+	DirectFilename string `json:"directFilename,omitempty"`
+	DirectConfig   string `json:"directConfig,omitempty"`
+	CredFilename   string `json:"credFilename"`
+	CredConfig     string `json:"credConfig"`
+}
+
+var ovpnSafeFilenamePattern = regexp.MustCompile(`[^A-Za-z0-9_.-]+`)
+
+// RenderClientConfigs builds the per-client OpenVPN profiles (direct cert-based
+// auto-login when caKey is available, plus auth-user-pass fallback) across each
+// enabled transport on inbound.
+func (s *OpenVpnService) RenderClientConfigs(inbound *model.Inbound, email, panelHost string) ([]OpenVpnClientConfigArtifact, error) {
+	if inbound == nil || inbound.Protocol != model.OPENVPN {
+		return nil, errors.New("inbound is not OpenVPN")
+	}
+	clients, err := s.inboundService.GetClients(inbound)
+	if err != nil {
+		return nil, err
+	}
+	target := strings.TrimSpace(email)
+	var matched *model.Client
+	for i := range clients {
+		c := &clients[i]
+		if strings.TrimSpace(c.Email) == target || strings.TrimSpace(c.ID) == target {
+			matched = c
+			break
+		}
+	}
+	if matched == nil && target != "" {
+		for i := range clients {
+			c := &clients[i]
+			if strings.EqualFold(strings.TrimSpace(c.Email), target) || strings.EqualFold(strings.TrimSpace(c.ID), target) {
+				matched = c
+				break
+			}
+		}
+	}
+	if matched == nil {
+		return nil, fmt.Errorf("client %q not found on inbound %d", target, inbound.Id)
+	}
+
+	username := strings.TrimSpace(matched.ID)
+	if username == "" {
+		username = strings.TrimSpace(matched.Email)
+	}
+	safeBase := strings.Trim(ovpnSafeFilenamePattern.ReplaceAllString(username, "_"), "._-")
+	if safeBase == "" {
+		safeBase = "client"
+	}
+
+	artifacts := make([]OpenVpnClientConfigArtifact, 0, 2)
+	for _, proto := range []string{"udp", "tcp"} {
+		credCfg, err := s.GenerateClientConfig(inbound, proto, panelHost)
+		if err != nil {
+			continue
+		}
+		art := OpenVpnClientConfigArtifact{
+			Proto:        proto,
+			Username:     username,
+			Password:     matched.Password,
+			CredFilename: fmt.Sprintf("%s-%s.ovpn", safeBase, proto),
+			CredConfig:   credCfg,
+		}
+		if username != "" {
+			if directCfg, err := s.GenerateClientCertConfig(inbound, proto, panelHost, username, matched.Password); err == nil {
+				art.DirectFilename = fmt.Sprintf("%s-%s-direct.ovpn", safeBase, proto)
+				art.DirectConfig = directCfg
+			}
+		}
+		artifacts = append(artifacts, art)
+	}
+	return artifacts, nil
 }

@@ -140,6 +140,7 @@ func (a *InboundController) initRouter(g *gin.RouterGroup) {
 	g.GET("/:id/awg-configs", read, owns, a.getAwgConfigs)
 	g.GET("/:id/gre-configs", read, owns, a.getGreConfigs)
 	g.GET("/:id/ssh-configs", read, owns, a.getSshConfigs)
+	g.GET("/:id/ovpn-configs", read, owns, a.getOvpnConfigs)
 	// IKEv2 "Remote ID" (the cert SAN / IKE identity the server presents). Inbound-wide,
 	// not per-account, so this is gated like getInbound (read+owns) rather than the
 	// client-touch check the account-config getters above need. The account export calls
@@ -2738,6 +2739,32 @@ func (a *InboundController) getSshConfigs(c *gin.Context) {
 		return
 	}
 	configs, err := a.sshService.RenderClientConfigs(inbound, c.Query("email"), browserHost(c))
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		return
+	}
+	jsonObj(c, configs, nil)
+}
+
+// getOvpnConfigs renders both the per-user certificate (.ovpn direct auto-login)
+// and credential (.ovpn auth-user-pass) profiles alongside the client's username
+// and password for one account (?email=) of an OpenVPN inbound.
+func (a *InboundController) getOvpnConfigs(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		jsonMsg(c, "Invalid inbound ID", err)
+		return
+	}
+	if !a.callerMayTouchClient(c, c.Query("email")) {
+		jsonMsg(c, I18nWeb(c, "pages.inbounds.notFound"), errNotOwned)
+		return
+	}
+	inbound, err := a.inboundService.GetInbound(id)
+	if err != nil {
+		jsonMsg(c, "Inbound not found", err)
+		return
+	}
+	configs, err := a.openvpnService.RenderClientConfigs(inbound, c.Query("email"), browserHost(c))
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return

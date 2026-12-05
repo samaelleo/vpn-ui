@@ -1,0 +1,226 @@
+{{define "modals/ovpnConfigModal"}}
+<a-modal id="ovpn-config-modal" v-model="ovpnConfigModal.visible" :title="ovpnConfigModal.title"
+  :closable="true" :mask-closable="true" :class="themeSwitcher.currentTheme" :footer="null" :width="680">
+  <a-spin :spinning="ovpnConfigModal.loading">
+    <div v-if="!ovpnConfigModal.loading && ovpnConfigModal.configs.length === 0"
+      :style="{ color: '#888', textAlign: 'center', padding: '24px' }">
+      No OpenVPN configuration is available for this account yet.
+    </div>
+
+    <div v-if="ovpnConfigModal.configs.length > 0" class="ovpn-cred-box">
+      <div class="ovpn-cred-field">
+        <span class="ovpn-cred-label">Username</span>
+        <a-input :value="ovpnConfigModal.configs[0].username" read-only size="small" style="font-family: monospace;">
+          <a-icon slot="addonAfter" type="copy" style="cursor: pointer;" @click="copy(ovpnConfigModal.configs[0].username)"></a-icon>
+        </a-input>
+      </div>
+      <div class="ovpn-cred-field">
+        <span class="ovpn-cred-label">Password</span>
+        <a-input :value="ovpnConfigModal.configs[0].password" read-only size="small" style="font-family: monospace;">
+          <a-icon slot="addonAfter" type="copy" style="cursor: pointer;" @click="copy(ovpnConfigModal.configs[0].password)"></a-icon>
+        </a-input>
+      </div>
+    </div>
+
+    <div v-for="(cfg, index) in ovpnConfigModal.configs" :key="cfg.proto + '-' + index" class="ovpn-cfg-item">
+      <div class="ovpn-cfg-head">
+        <b>OpenVPN Config</b>
+        <a-tag color="blue" :style="{ marginInlineStart: '8px' }">[[ cfg.proto.toUpperCase() ]]</a-tag>
+      </div>
+
+      <div v-if="cfg.directConfig" class="ovpn-variant-block">
+        <div class="ovpn-variant-bar">
+          <div>
+            <a-tag color="green" style="margin:0;">Direct (Auto-Login / Cert)</a-tag>
+            <span class="ovpn-variant-note">No username/password prompt</span>
+          </div>
+          <a-space>
+            <a-button size="small" @click="copy(cfg.directConfig)">
+              <a-icon type="copy"></a-icon> Copy
+            </a-button>
+            <a-button type="primary" size="small" @click="download(cfg.directConfig, cfg.directFilename)">
+              <a-icon type="download"></a-icon> [[ cfg.directFilename ]]
+            </a-button>
+          </a-space>
+        </div>
+        <a-textarea :value="cfg.directConfig" read-only :auto-size="{ minRows: 4, maxRows: 8 }"
+          :style="{ fontFamily: 'monospace', fontSize: '12px' }"></a-textarea>
+      </div>
+
+      <div class="ovpn-variant-block">
+        <div class="ovpn-variant-bar">
+          <div>
+            <a-tag color="orange" style="margin:0;">Username / Password</a-tag>
+            <span class="ovpn-variant-note">auth-user-pass</span>
+          </div>
+          <a-space>
+            <a-button size="small" @click="copy(cfg.credConfig)">
+              <a-icon type="copy"></a-icon> Copy
+            </a-button>
+            <a-button size="small" @click="download(cfg.credConfig, cfg.credFilename)">
+              <a-icon type="download"></a-icon> [[ cfg.credFilename ]]
+            </a-button>
+          </a-space>
+        </div>
+        <a-textarea :value="cfg.credConfig" read-only :auto-size="{ minRows: 4, maxRows: 8 }"
+          :style="{ fontFamily: 'monospace', fontSize: '12px' }"></a-textarea>
+      </div>
+    </div>
+
+    {{ template "component/aSubBlock" "ovpn" }}
+  </a-spin>
+</a-modal>
+
+<style>
+  .ovpn-cred-box {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 10px 12px;
+    margin-bottom: 8px;
+    border-radius: 6px;
+    border: 1px solid rgba(128, 128, 128, 0.25);
+  }
+  .ovpn-cred-field {
+    flex: 1 1 240px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .ovpn-cred-label {
+    font-size: 12px;
+    opacity: 0.72;
+  }
+  .ovpn-cfg-item {
+    padding: 12px 0;
+    border-bottom: 1px solid rgba(128, 128, 128, 0.2);
+  }
+  .ovpn-cfg-item:last-of-type {
+    border-bottom: none;
+  }
+  .ovpn-cfg-head {
+    margin-bottom: 10px;
+  }
+  .ovpn-variant-block {
+    margin-bottom: 12px;
+  }
+  .ovpn-variant-block:last-child {
+    margin-bottom: 0;
+  }
+  .ovpn-variant-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+  .ovpn-variant-note {
+    font-size: 12px;
+    opacity: 0.7;
+    margin-inline-start: 8px;
+  }
+</style>
+
+<script>
+  const ovpnConfigModal = {
+    visible: false,
+    loading: false,
+    title: 'OpenVPN Config',
+    dbInboundId: 0,
+    email: '',
+    subId: '',
+    configs: [],
+    show: function (dbInboundId, client) {
+      this.dbInboundId = dbInboundId;
+      this.email = client && client.email ? client.email : '';
+      this.subId = client && client.subId ? client.subId : '';
+      this.title = 'OpenVPN Config' + (this.email ? ' - ' + this.email : '');
+      this.configs = [];
+      this.loading = true;
+      this.visible = true;
+      ovpnConfigModalApp.fetchConfigs();
+    },
+    close: function () {
+      this.visible = false;
+    },
+  };
+
+  const ovpnConfigModalApp = new Vue({
+    delimiters: ['[[', ']]'],
+    el: '#ovpn-config-modal',
+    data: {
+      ovpnConfigModal: ovpnConfigModal,
+    },
+    computed: {
+      subId() {
+        const subId = ovpnConfigModal.subId;
+        const subEnabled = !!(typeof app !== 'undefined' && app.subSettings && app.subSettings.enable);
+        return subEnabled ? subId : '';
+      },
+      subLink() {
+        return this.subId ? app.subSettings.subURI + this.subId : '';
+      },
+      subJsonLink() {
+        return this.subId && app.subSettings.subJsonEnable
+          ? app.subSettings.subJsonURI + this.subId : '';
+      },
+    },
+    methods: {
+      async fetchConfigs() {
+        try {
+          const msg = await HttpUtil.get(
+            '/panel/api/inbounds/' + ovpnConfigModal.dbInboundId + '/ovpn-configs',
+            { email: ovpnConfigModal.email }
+          );
+          ovpnConfigModal.configs = (msg && msg.success && Array.isArray(msg.obj)) ? msg.obj : [];
+        } catch (e) {
+          console.error('Failed to load OpenVPN configs:', e);
+          ovpnConfigModal.configs = [];
+        } finally {
+          ovpnConfigModal.loading = false;
+        }
+      },
+      copy(content) {
+        ClipboardManager.copyText(content || '').then(() => {
+          app.$message.success('{{ i18n "copied" }}');
+        });
+      },
+      download(content, filename) {
+        const blob = new Blob([content || ''], { type: 'application/x-openvpn-profile' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename || 'client.ovpn';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      },
+      qr(selector, value) {
+        const el = document.querySelector(selector);
+        if (!el || !value) return;
+        new QRious({
+          element: el,
+          size: 360,
+          value: value,
+          background: 'white',
+          backgroundAlpha: 1,
+          foreground: 'black',
+          padding: 8,
+          level: 'L',
+        });
+      },
+      renderQrs() {
+        this.qr('#ovpn-sub-qr', this.subLink);
+        this.qr('#ovpn-subjson-qr', this.subJsonLink);
+      },
+    },
+    updated() {
+      if (this.ovpnConfigModal.visible && !this.ovpnConfigModal.loading) {
+        this.$nextTick(() => this.renderQrs());
+      }
+    },
+  });
+</script>
+{{end}}
