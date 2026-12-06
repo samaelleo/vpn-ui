@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.9.22 — 2026-12-06
+
+### 🐛 Fixes (TPROXY Policy Route Self-Healing)
+- **Auto-restore TPROXY `ip rule` / `table 100` (`nftables.go`, `nft_icmp.go`):** Added `healVpnTproxyPolicyRoute` (using zero-fork netlink checks when healthy) inside `ApplyNftRules` and the periodic `ensureVpnHostForwardingIfDue` traffic tick whenever VPN or SmartDNS TPROXY targets are active, automatically restoring `from all fwmark 0x1 lookup 100` and `local 0.0.0.0/0 dev lo table 100` if `systemd-networkd` or `netplan` restarts flush policy rules.
+- **Tests:** Added `TestHealVpnTproxyPolicyRoute` in `nftables_policyroute_test.go`.
+
 ## v1.9.21 — 2026-12-05
 
 ### ✨ New: OpenVPN Config Download Modal in Clients Page
