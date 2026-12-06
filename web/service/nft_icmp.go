@@ -903,9 +903,10 @@ var vpnIcmpForwardRules = [][]string{
 }
 
 var (
-	lastIcmpForwardSync    atomic.Int64
-	smartDnsNatBypassState atomic.Bool
-	icmpHasIptables        = func() bool { return commandExists("iptables") }
+	lastIcmpForwardSync        atomic.Int64
+	smartDnsNatBypassState     atomic.Bool
+	vpnTproxyPolicyActiveState atomic.Bool
+	icmpHasIptables            = func() bool { return commandExists("iptables") }
 	icmpRunIptables        = func(args ...string) (string, error) {
 		out, err := exec.Command("iptables", append([]string{"-w", "2"}, args...)...).CombinedOutput()
 		return string(out), err
@@ -947,6 +948,9 @@ func ensureVpnHostForwardingIfDue() {
 		return
 	}
 	ensureVpnHostForwarding()
+	if vpnTproxyPolicyActiveState.Load() {
+		healVpnTproxyPolicyRoute()
+	}
 	if smartDnsNatBypassState.Load() {
 		ensureSmartDnsNatBypass(true)
 	}

@@ -3,6 +3,7 @@ package service
 import (
 	"net"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/vishvananda/netlink"
@@ -262,5 +263,76 @@ func TestVpnPolicyCollapseRepairsTheLeakedHost(t *testing.T) {
 	keep, drop, add := vpnPolicyCollapsePlan(prefs)
 	if add || keep != 0 || len(drop) != 194 {
 		t.Fatalf("keep=%d, dropped %d, add=%v; want keep=0, dropped 194, add=false", keep, len(drop), add)
+	}
+}
+
+func TestHealVpnTproxyPolicyRoute(t *testing.T) {
+	origRule := vpnPolicyRuleExistsFn
+	origRoute := vpnPolicyTableRouteFn
+	origRun := vpnPolicyRunCmdFn
+	origIcmpHas := icmpHasIptables
+	t.Cleanup(func() {
+		vpnPolicyRuleExistsFn = origRule
+		vpnPolicyTableRouteFn = origRoute
+		vpnPolicyRunCmdFn = origRun
+		icmpHasIptables = origIcmpHas
+		vpnTproxyPolicyActiveState.Store(false)
+		lastIcmpForwardSync.Store(0)
+	})
+
+	var calls []string
+	vpnPolicyRunCmdFn = func(name string, args ...string) error {
+		calls = append(calls, name+" "+strings.Join(args, " "))
+		return nil
+	}
+
+	// 1. Healthy rule + route: zero commands issued.
+	vpnPolicyRuleExistsFn = func() bool { return true }
+	vpnPolicyTableRouteFn = func() bool { return true }
+	healVpnTproxyPolicyRoute()
+	if len(calls) != 0 {
+		t.Fatalf("healthy policy route ran unexpected commands: %v", calls)
+	}
+
+	// 2. systemd-networkd restarted and wiped `fwmark 1 lookup 100` while table 100 local route stayed.
+	calls = nil
+	vpnPolicyRuleExistsFn = func() bool { return false }
+	vpnPolicyTableRouteFn = func() bool { return true }
+	healVpnTproxyPolicyRoute()
+	wantRuleOnly := []string{"ip rule add fwmark 1 lookup 100"}
+	if !reflect.DeepEqual(calls, wantRuleOnly) {
+		t.Fatalf("got calls %v, want %v", calls, wantRuleOnly)
+	}
+
+	// 3. Both wiped: restores rule and local default route.
+	calls = nil
+	vpnPolicyRuleExistsFn = func() bool { return false }
+	vpnPolicyTableRouteFn = func() bool { return false }
+	healVpnTproxyPolicyRoute()
+	wantBoth := []string{
+		"ip rule add fwmark 1 lookup 100",
+		"ip route replace local 0.0.0.0/0 dev lo table 100",
+	}
+	if !reflect.DeepEqual(calls, wantBoth) {
+		t.Fatalf("got calls %v, want %v", calls, wantBoth)
+	}
+
+	// 4. Periodic traffic-tick self-heal triggers only when vpnTproxyPolicyActiveState is true.
+	icmpHasIptables = func() bool { return false }
+	calls = nil
+	vpnPolicyRuleExistsFn = func() bool { return false }
+	vpnPolicyTableRouteFn = func() bool { return true }
+	vpnTproxyPolicyActiveState.Store(false)
+	lastIcmpForwardSync.Store(0)
+	ensureVpnHostForwardingIfDue()
+	if len(calls) != 0 {
+		t.Fatalf("inactive policy state ran unexpected heal commands: %v", calls)
+	}
+
+	vpnTproxyPolicyActiveState.Store(true)
+	lastIcmpForwardSync.Store(0)
+	ensureVpnHostForwardingIfDue()
+	if !reflect.DeepEqual(calls, wantRuleOnly) {
+		t.Fatalf("periodic tick did not heal missing policy rule: got %v, want %v", calls, wantRuleOnly)
 	}
 }

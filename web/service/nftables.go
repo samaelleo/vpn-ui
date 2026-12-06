@@ -349,6 +349,58 @@ func ensureVpnPolicyRoute(run func(name string, args ...string) error) {
 	run("ip", "route", "replace", "local", "0.0.0.0/0", "dev", "lo", "table", strconv.Itoa(vpnPolicyTable))
 }
 
+const linuxRTNLocal = 2
+
+var (
+	vpnPolicyRuleExistsFn = func() bool { return collapseVpnPolicyRules(false) }
+	vpnPolicyTableRouteFn = hasVpnPolicyLocalRoute
+	vpnPolicyRunCmdFn     = func(name string, args ...string) error {
+		return exec.Command(name, args...).Run()
+	}
+)
+
+func hasVpnPolicyLocalRoute() bool {
+	routes, err := netlink.RouteListFiltered(netlink.FAMILY_V4, &netlink.Route{Table: vpnPolicyTable}, netlink.RT_FILTER_TABLE)
+	if err == nil {
+		for _, r := range routes {
+			if r.Type == linuxRTNLocal && r.Dst == nil {
+				return true
+			}
+		}
+		return false
+	}
+	out, cmdErr := exec.Command("ip", "route", "show", "table", strconv.Itoa(vpnPolicyTable)).Output()
+	if cmdErr != nil {
+		return false
+	}
+	return strings.Contains(string(out), "local default dev lo")
+}
+
+// healVpnTproxyPolicyRoute checks via netlink whether `fwmark 1 lookup 100` and
+// its local delivery route in table 100 are intact, restoring whichever a host
+// service restart (such as systemd-networkd or netplan apply) flushed.
+func healVpnTproxyPolicyRoute() {
+	ruleOK := vpnPolicyRuleExistsFn()
+	routeOK := vpnPolicyTableRouteFn()
+	if ruleOK && routeOK {
+		return
+	}
+	if !ruleOK {
+		if err := vpnPolicyRunCmdFn("ip", "rule", "add", "fwmark", strconv.Itoa(vpnPolicyMark), "lookup", strconv.Itoa(vpnPolicyTable)); err != nil {
+			logger.Warning("vpn: failed restoring TPROXY policy rule:", err)
+		} else {
+			logger.Infof("vpn: restored missing TPROXY policy rule (fwmark %d lookup %d)", vpnPolicyMark, vpnPolicyTable)
+		}
+	}
+	if !routeOK {
+		if err := vpnPolicyRunCmdFn("ip", "route", "replace", "local", "0.0.0.0/0", "dev", "lo", "table", strconv.Itoa(vpnPolicyTable)); err != nil {
+			logger.Warning("vpn: failed restoring TPROXY table local route:", err)
+		} else {
+			logger.Infof("vpn: restored missing TPROXY local route in table %d", vpnPolicyTable)
+		}
+	}
+}
+
 // collapseVpnPolicyRules reduces the host to at most one policy rule and reports
 // whether one is left. Pass removeAll to leave none, which is what the whole-host
 // uninstall wants.
@@ -1031,6 +1083,11 @@ func (s *NftService) applyNftRulesWithXray(xrayCfg *xray.Config) error {
 		}
 	}
 	ensureSmartDnsNatBypass(hasSmartDnsTproxy)
+	hasTproxyPolicy := len(allNets) > 0 || hasSmartDnsTproxy
+	vpnTproxyPolicyActiveState.Store(hasTproxyPolicy)
+	if hasTproxyPolicy {
+		healVpnTproxyPolicyRoute()
+	}
 
 	// ICMP outbound policy routing and SNAT/MASQUERADE (runs after
 	// cross-inbound, client-to-client, and TCP/UDP TPROXY rules).
