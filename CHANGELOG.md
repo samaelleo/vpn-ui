@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.9.23 — 2026-12-07
+
+### ✨ New: Outbound Subscriptions Checker & Importer in Xray Page
+- **Saved Subscriptions & Multi-Protocol Parser (`outbound_sub.go`, `outbound_sub_parser.go`, `outbound_sub.go` model):** Added SQLite persistence (`OutboundSubscription`, `OutboundSubNode`), Base64 & plain-text link parsing (`vless`, `vmess`, `trojan`, `ss`, `hy2`, `tuic`, `anytls`, `socks`, `wireguard`), and **Refresh** support keeping earlier test metrics on unchanged links.
+- **Background Batch Checker & Exit Datacenter Lookup (`ip_datacenter.go`, `xray_outbound_sub.go`):** Added multi-inbound batched Xray testing for **Check / Scan** (exit IP, country, datacenter/ASN via cached/deduped lookup, latency) and **URL Test** (latency + HTTP status code) running as a background service with Stop & live progress polling across page navigation.
+- **Xray UI Section (`subs.html`, `xray.html`):** Added `Subscriptions` tab alongside `Outbounds` and `Routings` with Search, Country, Datacenter, and Status filters, filtered-scope batch testing, per-row test buttons, and duplicate-aware **Add Outbound** action marking Xray settings ready for **Save**.
+
 ## v1.9.22 — 2026-12-06
 
 ### 🐛 Fixes (TPROXY Policy Route Self-Healing)
