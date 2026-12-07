@@ -26,6 +26,7 @@ type XraySettingController struct {
 	NordService        service.NordService
 	SshOutboundService service.SshOutboundService
 	VpnOutboundService service.VpnOutboundService
+	OutboundSubService service.OutboundSubService
 }
 
 // NewXraySettingController creates a new XraySettingController and initializes its routes.
@@ -52,6 +53,15 @@ func (a *XraySettingController) initRouter(g *gin.RouterGroup) {
 	g.POST("/update", a.updateSetting)
 	g.POST("/resetOutboundsTraffic", a.resetOutboundsTraffic)
 	g.POST("/testOutbound", a.testOutbound)
+
+	g.GET("/sub/list", a.listOutboundSubs)
+	g.POST("/sub/add", a.addOutboundSub)
+	g.POST("/sub/refresh/:id", a.refreshOutboundSub)
+	g.POST("/sub/delete/:id", a.deleteOutboundSub)
+	g.POST("/sub/test/start", a.startOutboundSubTest)
+	g.POST("/sub/test/stop", a.stopOutboundSubTest)
+	g.POST("/sub/test/node/:nodeId", a.testSingleOutboundSubNode)
+	g.GET("/sub/test/status", a.getOutboundSubTestStatus)
 }
 
 // getXraySetting retrieves the Xray configuration template, inbound tags, and outbound test URL.

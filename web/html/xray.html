@@ -118,6 +118,14 @@
                     </button>
                   </div>
                   <div>
+                    <button type="button" class="bo-secnav-sec" :class="{ 'is-open': sectionKey === 'tpl-outbound-sub' }"
+                      :aria-current="sectionKey === 'tpl-outbound-sub'"
+                      @click="selectSection('tpl-outbound-sub')">
+                      <a-icon type="cloud-download"></a-icon>
+                      <span class="bo-secnav-label">{{ i18n "pages.xray.outboundSub.navLabel"}}</span>
+                    </button>
+                  </div>
+                  <div>
                     <button type="button" class="bo-secnav-sec" :class="{ 'is-open': sectionKey === 'tpl-reverse' }"
                       :aria-current="sectionKey === 'tpl-reverse'"
                       @click="selectSection('tpl-reverse')">
@@ -165,6 +173,9 @@
                   </div>
                   <div v-if="sectionMounted['tpl-outbound']" v-show="sectionKey === 'tpl-outbound'" data-section="tpl-outbound">
                     {{ template "settings/xray/outbounds" . }}
+                  </div>
+                  <div v-if="sectionMounted['tpl-outbound-sub']" v-show="sectionKey === 'tpl-outbound-sub'" data-section="tpl-outbound-sub" :style="{ paddingTop: '20px' }">
+                    {{ template "settings/xray/subs" . }}
                   </div>
                   <div v-if="sectionMounted['tpl-reverse']" v-show="sectionKey === 'tpl-reverse'" data-section="tpl-reverse" :style="{ paddingTop: '20px' }">
                     {{ template "settings/xray/reverse" . }}
@@ -292,6 +303,29 @@
     { title: '{{ i18n "pages.xray.fakedns.poolSize"}}', dataIndex: 'poolSize', align: 'center', width: 50 },
   ];
 
+  const subNodeColumns = [
+    { title: "#", align: 'center', width: 52, scopedSlots: { customRender: 'index' } },
+    { title: '{{ i18n "pages.xray.outboundSub.remark"}}', width: 230, scopedSlots: { customRender: 'remark' } },
+    { title: '{{ i18n "pages.xray.outboundSub.exitIp"}}', align: 'center', width: 150, scopedSlots: { customRender: 'exitIp' } },
+    { title: '{{ i18n "pages.xray.outboundSub.country"}}', width: 155, scopedSlots: { customRender: 'country' } },
+    { title: '{{ i18n "pages.xray.outboundSub.datacenter"}}', width: 195, scopedSlots: { customRender: 'datacenter' } },
+    {
+      title: '{{ i18n "pages.xray.outboundSub.scanCol"}}',
+      align: 'center',
+      width: 105,
+      scopedSlots: { customRender: 'scanDelay' },
+      sorter: (a, b) => (a.scanDelay > 0 ? a.scanDelay : 999999) - (b.scanDelay > 0 ? b.scanDelay : 999999),
+    },
+    {
+      title: '{{ i18n "pages.xray.outboundSub.urlTestCol"}}',
+      align: 'center',
+      width: 120,
+      scopedSlots: { customRender: 'urlTestDelay' },
+      sorter: (a, b) => (a.urlTestDelay > 0 ? a.urlTestDelay : 999999) - (b.urlTestDelay > 0 ? b.urlTestDelay : 999999),
+    },
+    { title: '{{ i18n "pages.xray.outboundSub.actions"}}', align: 'center', width: 175, scopedSlots: { customRender: 'actions' } },
+  ];
+
   const app = new Vue({
     delimiters: ['[[', ']]'],
     mixins: [MediaQueryMixin, SectionNavMixin],
@@ -334,6 +368,16 @@
       vpnOutKindList: null,
       outboundsTraffic: [],
       outboundTestStates: {}, // Track testing state and results for each outbound
+      outboundSubs: [],
+      activeSubId: 0,
+      subActionLoading: false,
+      newSubForm: { name: '', url: '', rawLinks: '', useRaw: false },
+      subFilter: { search: '', country: undefined, datacenter: undefined, status: 'all' },
+      subTestUrlInput: '',
+      subTestStatus: { running: false, subId: 0, mode: 'scan', testUrl: '', total: 0, completed: 0, passed: 0, failed: 0 },
+      subNodeTesting: {},
+      _subPollTimer: null,
+      subNodeColumns: subNodeColumns,
       saveBtnDisable: true,
       refreshing: false,
       restartResult: '',
@@ -588,6 +632,9 @@
           this.inboundTags = result.inboundTags;
           this.clientEmails = Array.isArray(result.clientEmails) ? result.clientEmails : [];
           this.outboundTestUrl = result.outboundTestUrl || 'https://www.google.com/generate_204';
+          if (!this.subTestUrlInput) {
+            this.subTestUrlInput = this.outboundTestUrl;
+          }
           this.oldOutboundTestUrl = this.outboundTestUrl;
           this.saveBtnDisable = true;
         }
@@ -1610,7 +1657,261 @@
       dismissSecAlert() {
         SecAlertDismissal.dismiss();
         this.showAlert = false;
+      },
+      async loadOutboundSubs() {
+        const msg = await HttpUtil.get('/panel/xray/sub/list');
+        if (!msg.success || !msg.obj) return;
+        const subs = Array.isArray(msg.obj.subscriptions) ? msg.obj.subscriptions : [];
+        this.outboundSubs = subs;
+        if (msg.obj.testStatus) {
+          this.subTestStatus = msg.obj.testStatus;
+          if (!this.subTestUrlInput && msg.obj.testStatus.testUrl) {
+            this.subTestUrlInput = msg.obj.testStatus.testUrl;
+          }
+        }
+        const hasCurrent = subs.some(s => s.id === this.activeSubId);
+        if (!hasCurrent) {
+          if (this.subTestStatus.subId && subs.some(s => s.id === this.subTestStatus.subId)) {
+            this.activeSubId = this.subTestStatus.subId;
+          } else {
+            this.activeSubId = subs.length > 0 ? subs[0].id : 0;
+          }
+        }
+        if (this.subTestStatus.running) {
+          this.startSubStatusPolling();
+        }
+      },
+      selectOutboundSub(id) {
+        this.activeSubId = id;
+        this.resetSubFilters();
+      },
+      resetSubFilters() {
+        this.subFilter = { search: '', country: undefined, datacenter: undefined, status: 'all' };
+      },
+      async addOutboundSub() {
+        const payload = {
+          name: (this.newSubForm.name || '').trim(),
+          url: this.newSubForm.useRaw ? '' : (this.newSubForm.url || '').trim(),
+          rawLinks: this.newSubForm.useRaw ? (this.newSubForm.rawLinks || '').trim() : '',
+        };
+        if (!payload.url && !payload.rawLinks) {
+          this.$message.warning('{{ i18n "pages.xray.outboundSub.inputRequired" }}');
+          return;
+        }
+        this.subActionLoading = true;
+        try {
+          const msg = await HttpUtil.post('/panel/xray/sub/add', payload);
+          if (msg.success && msg.obj && msg.obj.subscription) {
+            const sub = msg.obj.subscription;
+            this.outboundSubs.unshift(sub);
+            this.activeSubId = sub.id;
+            this.newSubForm = { name: '', url: '', rawLinks: '', useRaw: this.newSubForm.useRaw };
+            this.resetSubFilters();
+          }
+        } finally {
+          this.subActionLoading = false;
+        }
+      },
+      async refreshActiveSub() {
+        if (!this.activeSub) return;
+        this.subActionLoading = true;
+        try {
+          const msg = await HttpUtil.post(`/panel/xray/sub/refresh/${this.activeSub.id}`);
+          if (msg.success && msg.obj && msg.obj.subscription) {
+            const updated = msg.obj.subscription;
+            const idx = this.outboundSubs.findIndex(s => s.id === updated.id);
+            if (idx >= 0) {
+              this.$set(this.outboundSubs, idx, updated);
+            }
+          } else {
+            await this.loadOutboundSubs();
+          }
+        } finally {
+          this.subActionLoading = false;
+        }
+      },
+      async deleteActiveSub() {
+        if (!this.activeSub) return;
+        const targetId = this.activeSub.id;
+        this.subActionLoading = true;
+        try {
+          const msg = await HttpUtil.post(`/panel/xray/sub/delete/${targetId}`);
+          if (msg.success) {
+            this.outboundSubs = this.outboundSubs.filter(s => s.id !== targetId);
+            this.activeSubId = this.outboundSubs.length > 0 ? this.outboundSubs[0].id : 0;
+            this.resetSubFilters();
+          }
+        } finally {
+          this.subActionLoading = false;
+        }
+      },
+      async startSubBatchTest(mode) {
+        if (!this.activeSub || this.filteredSubNodes.length === 0) return;
+        const nodeIds = this.filteredSubNodes.map(n => n.id);
+        const testUrl = (this.subTestUrlInput || this.outboundTestUrl || 'https://www.google.com/generate_204').trim();
+        const msg = await HttpUtil.post('/panel/xray/sub/test/start', {
+          subId: this.activeSub.id,
+          nodeIdsCsv: nodeIds.join(','),
+          mode,
+          testUrl,
+        });
+        if (msg.success && msg.obj) {
+          this.subTestStatus = msg.obj;
+          this.startSubStatusPolling();
+        }
+      },
+      async stopSubBatchTest() {
+        const msg = await HttpUtil.post('/panel/xray/sub/test/stop');
+        if (msg.success && msg.obj) {
+          this.subTestStatus = msg.obj;
+        }
+        await this.pollSubTestStatus();
+      },
+      startSubStatusPolling() {
+        this.stopSubStatusPolling();
+        this._subPollTimer = setInterval(() => {
+          this.pollSubTestStatus();
+        }, 1500);
+      },
+      stopSubStatusPolling() {
+        if (this._subPollTimer) {
+          clearInterval(this._subPollTimer);
+          this._subPollTimer = null;
+        }
+      },
+      async pollSubTestStatus() {
+        const subId = this.activeSubId || this.subTestStatus.subId || 0;
+        const msg = await HttpUtil.get('/panel/xray/sub/test/status', { subId });
+        if (!msg.success || !msg.obj) return;
+        if (msg.obj.testStatus) {
+          this.subTestStatus = msg.obj.testStatus;
+        }
+        if (Array.isArray(msg.obj.nodes)) {
+          const targetId = subId || this.subTestStatus.subId;
+          const idx = this.outboundSubs.findIndex(s => s.id === targetId);
+          if (idx >= 0) {
+            this.$set(this.outboundSubs[idx], 'nodes', msg.obj.nodes);
+          }
+        }
+        if (!this.subTestStatus.running) {
+          this.stopSubStatusPolling();
+        }
+      },
+      async testSingleSubNode(node, mode) {
+        this.$set(this.subNodeTesting, node.id, mode);
+        const testUrl = (this.subTestUrlInput || this.outboundTestUrl || 'https://www.google.com/generate_204').trim();
+        try {
+          const msg = await HttpUtil.post(`/panel/xray/sub/test/node/${node.id}`, { mode, testUrl });
+          if (msg.success && msg.obj && this.activeSub) {
+            const updatedNode = msg.obj;
+            const nIdx = (this.activeSub.nodes || []).findIndex(n => n.id === updatedNode.id);
+            if (nIdx >= 0) {
+              this.$set(this.activeSub.nodes, nIdx, updatedNode);
+            }
+          }
+        } finally {
+          this.$delete(this.subNodeTesting, node.id);
+        }
+      },
+      copySubText(text) {
+        if (!text) return;
+        ClipboardManager.copyText(text).then(ok => {
+          if (ok) {
+            this.$message.success('{{ i18n "pages.xray.outboundSub.copied" }}');
+          }
+        });
+      },
+      outboundCredentialSignature(ob) {
+        if (!ob || typeof ob !== 'object') return '';
+        const proto = String(ob.protocol || '').toLowerCase();
+        const s = ob.settings || {};
+        const ss = ob.streamSettings || {};
+        const net = ss.network || 'tcp';
+        const sec = ss.security || 'none';
+        if (proto === 'vless' || proto === 'vmess') {
+          const v = Array.isArray(s.vnext) && s.vnext[0] ? s.vnext[0] : {};
+          const u = Array.isArray(v.users) && v.users[0] ? v.users[0] : {};
+          return `${proto}|${v.address || ''}|${v.port || ''}|${u.id || ''}|${net}|${sec}`;
+        }
+        if (proto === 'trojan') {
+          const srv = Array.isArray(s.servers) && s.servers[0] ? s.servers[0] : {};
+          return `trojan|${srv.address || ''}|${srv.port || ''}|${srv.password || ''}|${net}|${sec}`;
+        }
+        if (proto === 'shadowsocks') {
+          const srv = Array.isArray(s.servers) && s.servers[0] ? s.servers[0] : {};
+          return `ss|${srv.address || ''}|${srv.port || ''}|${srv.method || ''}|${srv.password || ''}`;
+        }
+        if (proto === 'hysteria') {
+          const srv = Array.isArray(s.servers) && s.servers[0] ? s.servers[0] : s;
+          const auth = (ss.finalmask && ss.finalmask.quicParams && ss.finalmask.quicParams.auth) || s.auth || '';
+          return `hy|${srv.address || s.address || ''}|${srv.port || s.port || ''}|${auth}`;
+        }
+        if (proto === 'tuic') {
+          const srv = Array.isArray(s.servers) && s.servers[0] ? s.servers[0] : s;
+          return `tuic|${srv.address || ''}|${srv.port || ''}|${s.uuid || srv.uuid || ''}`;
+        }
+        if (proto === 'anytls') {
+          return `anytls|${s.address || ''}|${s.port || ''}|${s.password || ''}`;
+        }
+        if (proto === 'socks') {
+          const srv = Array.isArray(s.servers) && s.servers[0] ? s.servers[0] : {};
+          const u = Array.isArray(srv.users) && srv.users[0] ? srv.users[0] : {};
+          return `socks|${srv.address || ''}|${srv.port || ''}|${u.user || ''}`;
+        }
+        if (proto === 'wireguard') {
+          const p = Array.isArray(s.peers) && s.peers[0] ? s.peers[0] : {};
+          return `wg|${p.endpoint || ''}|${s.secretKey || ''}`;
+        }
+        return JSON.stringify({ protocol: proto, settings: s, streamSettings: ss });
+      },
+      subNodeExistingTag(node) {
+        if (!node || !node.outboundJson || !this.templateSettings || !Array.isArray(this.templateSettings.outbounds)) {
+          return '';
+        }
+        let targetOb;
+        try {
+          targetOb = JSON.parse(node.outboundJson);
+        } catch (e) {
+          return '';
+        }
+        const sig = this.outboundCredentialSignature(targetOb);
+        if (!sig) return '';
+        const existing = this.templateSettings.outbounds.find(o => this.outboundCredentialSignature(o) === sig);
+        return existing ? (existing.tag || existing.protocol || 'outbound') : '';
+      },
+      addSubNodeToOutbounds(node) {
+        if (!node || !node.outboundJson || !this.templateSettings) return;
+        const dupTag = this.subNodeExistingTag(node);
+        if (dupTag) {
+          this.$message.info(`{{ i18n "pages.xray.outboundSub.alreadyAdded" }} (${dupTag})`);
+          return;
+        }
+        let ob;
+        try {
+          ob = JSON.parse(node.outboundJson);
+        } catch (e) {
+          this.$message.error('Invalid outbound JSON');
+          return;
+        }
+        const taken = new Set(this.outboundAndTunnelTags());
+        let baseTag = String(node.remark || ob.tag || node.protocol || 'sub')
+          .replace(/[\r\n\t]+/g, ' ')
+          .trim();
+        if (!baseTag) baseTag = node.protocol || 'sub';
+        let uniqueTag = baseTag;
+        let suffix = 2;
+        while (taken.has(uniqueTag)) {
+          uniqueTag = `${baseTag}-${suffix++}`;
+        }
+        ob.tag = uniqueTag;
+        const tpl = JSON.parse(JSON.stringify(this.templateSettings));
+        tpl.outbounds = [...(Array.isArray(tpl.outbounds) ? tpl.outbounds : []), ob];
+        this.templateSettings = tpl;
+        this.$message.success(`{{ i18n "pages.xray.outboundSub.addedToOutbounds" }} (${uniqueTag})`);
       }
+    },
+    beforeDestroy() {
+      this.stopSubStatusPolling();
     },
     async mounted() {
       // 'tpl-basic' was the strip's default-active-key. The five keys after it
@@ -1622,7 +1923,7 @@
       }
       // In parallel: awaiting the tags AFTER the settings let the table paint once
       // with an empty tag list, so every ssh row flashed "socks" before correcting.
-      await Promise.all([this.getXraySetting(), this.loadSshOutboundTags(), this.loadVpnOutbounds(), this.loadVpnOutKinds()]);
+      await Promise.all([this.getXraySetting(), this.loadSshOutboundTags(), this.loadVpnOutbounds(), this.loadVpnOutKinds(), this.loadOutboundSubs()]);
       // Not awaited with the rest: this is one request per tunnel and only decides
       // a status dot, so the table should not wait on a driver that is slow to
       // answer (a dialling client, an unreachable peer).
@@ -2159,6 +2460,57 @@
           }
           this.templateSettings = newTemplateSettings;
         }
+      },
+      activeSub() {
+        if (!Array.isArray(this.outboundSubs) || this.outboundSubs.length === 0) return null;
+        return this.outboundSubs.find(s => s.id === this.activeSubId) || this.outboundSubs[0];
+      },
+      subCountryOptions() {
+        if (!this.activeSub || !Array.isArray(this.activeSub.nodes)) return [];
+        const counts = {};
+        this.activeSub.nodes.forEach(n => {
+          const code = (n.countryCode || '').trim().toUpperCase();
+          if (!code) return;
+          counts[code] = (counts[code] || 0) + 1;
+        });
+        return Object.keys(counts)
+          .map(code => ({
+            code,
+            label: `${GeoUtil.flag(code)} ${GeoUtil.countryName(code) || code}`,
+            count: counts[code],
+          }))
+          .sort((a, b) => (b.count - a.count) || a.label.localeCompare(b.label));
+      },
+      subDatacenterOptions() {
+        if (!this.activeSub || !Array.isArray(this.activeSub.nodes)) return [];
+        const counts = {};
+        this.activeSub.nodes.forEach(n => {
+          const dc = (n.datacenter || '').trim();
+          if (!dc) return;
+          counts[dc] = (counts[dc] || 0) + 1;
+        });
+        return Object.keys(counts)
+          .map(name => ({ name, count: counts[name] }))
+          .sort((a, b) => (b.count - a.count) || a.name.localeCompare(b.name));
+      },
+      filteredSubNodes() {
+        if (!this.activeSub || !Array.isArray(this.activeSub.nodes)) return [];
+        const q = (this.subFilter.search || '').trim().toLowerCase();
+        const country = (this.subFilter.country || '').trim().toUpperCase();
+        const dc = (this.subFilter.datacenter || '').trim();
+        const status = this.subFilter.status || 'all';
+        return this.activeSub.nodes.filter(n => {
+          if (country && String(n.countryCode || '').trim().toUpperCase() !== country) return false;
+          if (dc && String(n.datacenter || '').trim() !== dc) return false;
+          if (status === 'working' && !(n.scanDelay > 0 || n.urlTestDelay > 0)) return false;
+          if (status === 'failed' && !(n.scanDelay < 0 || n.urlTestDelay < 0)) return false;
+          if (status === 'untested' && (n.scanDelay !== 0 || n.urlTestDelay !== 0)) return false;
+          if (q) {
+            const hay = `${n.remark || ''} ${n.address || ''} ${n.exitIp || ''} ${n.datacenter || ''} ${n.countryCode || ''} ${n.protocol || ''}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        });
       }
     },
   });

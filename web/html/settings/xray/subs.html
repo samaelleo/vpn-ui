@@ -1,0 +1,325 @@
+{{define "settings/xray/subs"}}
+<a-space direction="vertical" size="middle" :style="{ width: '100%' }">
+  <!-- Add Subscription / Import Links -->
+  <a-card size="small" :bordered="true">
+    <a-row :gutter="[12, 8]" type="flex" align="middle">
+      <a-col :xs="24" :md="5">
+        <a-input
+          v-model.trim="newSubForm.name"
+          placeholder='{{ i18n "pages.xray.outboundSub.namePlaceholder" }}'
+          allow-clear
+        ></a-input>
+      </a-col>
+      <a-col :xs="24" :md="11" v-if="!newSubForm.useRaw">
+        <a-input
+          v-model.trim="newSubForm.url"
+          placeholder='{{ i18n "pages.xray.outboundSub.urlPlaceholder" }}'
+          allow-clear
+          @pressEnter="addOutboundSub"
+        ></a-input>
+      </a-col>
+      <a-col :xs="24" :md="11" v-else>
+        <a-textarea
+          v-model="newSubForm.rawLinks"
+          :rows="2"
+          placeholder='{{ i18n "pages.xray.outboundSub.rawPlaceholder" }}'
+        ></a-textarea>
+      </a-col>
+      <a-col :xs="24" :md="8" :style="{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }">
+        <a-button type="primary" icon="plus" :loading="subActionLoading" @click="addOutboundSub">
+          {{ i18n "pages.xray.outboundSub.addBtn" }}
+        </a-button>
+        <a-button size="small" @click="newSubForm.useRaw = !newSubForm.useRaw">
+          [[ newSubForm.useRaw ? '{{ i18n "pages.xray.outboundSub.modeUrl" }}' : '{{ i18n "pages.xray.outboundSub.modeRaw" }}' ]]
+        </a-button>
+      </a-col>
+    </a-row>
+  </a-card>
+
+  <!-- Saved Subscriptions Selector -->
+  <a-card v-if="outboundSubs.length > 0" size="small" :bordered="true">
+    <div :style="{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', justifyContent: 'space-between' }">
+      <div :style="{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }">
+        <a-button
+          v-for="sub in outboundSubs"
+          :key="sub.id"
+          :type="activeSubId === sub.id ? 'primary' : 'default'"
+          @click="selectOutboundSub(sub.id)"
+        >
+          <span>[[ sub.name ]]</span>
+          <a-tag :style="{ marginInlineStart: '6px', marginInlineEnd: 0 }">[[ sub.totalCount ]]</a-tag>
+        </a-button>
+      </div>
+      <div v-if="activeSub" :style="{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }">
+        <span v-if="activeSub.lastFetchedAt" :style="{ fontSize: '12px', opacity: 0.7 }">
+          {{ i18n "pages.xray.outboundSub.updated" }}: [[ IntlUtil.formatDate(activeSub.lastFetchedAt) ]]
+        </span>
+        <a-button
+          v-if="activeSub.url"
+          size="small"
+          icon="sync"
+          :loading="subActionLoading"
+          @click="refreshActiveSub"
+        >
+          {{ i18n "pages.xray.outboundSub.refresh" }}
+        </a-button>
+        <a-popconfirm
+          title='{{ i18n "pages.xray.outboundSub.deleteConfirm" }}'
+          :overlay-class-name="themeSwitcher.currentTheme"
+          ok-text='{{ i18n "delete" }}'
+          ok-type="danger"
+          cancel-text='{{ i18n "cancel" }}'
+          @confirm="deleteActiveSub"
+        >
+          <a-button size="small" type="danger" icon="delete" :loading="subActionLoading">
+            {{ i18n "delete" }}
+          </a-button>
+        </a-popconfirm>
+      </div>
+    </div>
+    <a-alert
+      v-if="activeSub && activeSub.lastError"
+      type="error"
+      :message="activeSub.lastError"
+      show-icon
+      :style="{ marginTop: '8px' }"
+    ></a-alert>
+  </a-card>
+
+  <!-- Filters + Background Test Controls -->
+  <a-card v-if="activeSub" size="small" :bordered="true">
+    <a-row :gutter="[8, 8]" type="flex" align="middle">
+      <a-col :xs="24" :sm="12" :lg="5">
+        <a-input-search
+          v-model="subFilter.search"
+          allow-clear
+          placeholder='{{ i18n "pages.xray.outboundSub.searchPlaceholder" }}'
+        ></a-input-search>
+      </a-col>
+      <a-col :xs="12" :sm="6" :lg="4">
+        <a-select
+          v-model="subFilter.country"
+          allow-clear
+          show-search
+          :style="{ width: '100%' }"
+          placeholder='{{ i18n "pages.xray.outboundSub.filterCountry" }}'
+          :dropdown-class-name="themeSwitcher.currentTheme"
+        >
+          <a-select-option v-for="c in subCountryOptions" :key="c.code" :value="c.code">
+            [[ c.label ]] ([[ c.count ]])
+          </a-select-option>
+        </a-select>
+      </a-col>
+      <a-col :xs="12" :sm="6" :lg="5">
+        <a-select
+          v-model="subFilter.datacenter"
+          allow-clear
+          show-search
+          :style="{ width: '100%' }"
+          placeholder='{{ i18n "pages.xray.outboundSub.filterDatacenter" }}'
+          :dropdown-class-name="themeSwitcher.currentTheme"
+        >
+          <a-select-option v-for="dc in subDatacenterOptions" :key="dc.name" :value="dc.name">
+            [[ dc.name ]] ([[ dc.count ]])
+          </a-select-option>
+        </a-select>
+      </a-col>
+      <a-col :xs="12" :sm="6" :lg="4">
+        <a-select
+          v-model="subFilter.status"
+          :style="{ width: '100%' }"
+          :dropdown-class-name="themeSwitcher.currentTheme"
+        >
+          <a-select-option value="all">{{ i18n "pages.xray.outboundSub.statusAll" }}</a-select-option>
+          <a-select-option value="working">{{ i18n "pages.xray.outboundSub.statusWorking" }}</a-select-option>
+          <a-select-option value="failed">{{ i18n "pages.xray.outboundSub.statusFailed" }}</a-select-option>
+          <a-select-option value="untested">{{ i18n "pages.xray.outboundSub.statusUntested" }}</a-select-option>
+        </a-select>
+      </a-col>
+      <a-col :xs="12" :sm="6" :lg="6">
+        <a-input
+          v-model.trim="subTestUrlInput"
+          placeholder="https://www.google.com/generate_204"
+          addon-before="URL"
+          allow-clear
+        ></a-input>
+      </a-col>
+    </a-row>
+
+    <div :style="{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', justifyContent: 'space-between', marginTop: '10px' }">
+      <div :style="{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }">
+        <a-button
+          type="primary"
+          icon="radar-chart"
+          :disabled="subTestStatus.running || filteredSubNodes.length === 0"
+          @click="startSubBatchTest('scan')"
+        >
+          {{ i18n "pages.xray.outboundSub.checkScan" }} ([[ filteredSubNodes.length ]])
+        </a-button>
+        <a-button
+          type="default"
+          icon="thunderbolt"
+          :disabled="subTestStatus.running || filteredSubNodes.length === 0"
+          @click="startSubBatchTest('urltest')"
+        >
+          {{ i18n "pages.xray.outboundSub.urlTest" }} ([[ filteredSubNodes.length ]])
+        </a-button>
+        <a-button
+          v-if="subTestStatus.running"
+          type="danger"
+          icon="stop"
+          @click="stopSubBatchTest"
+        >
+          {{ i18n "pages.xray.outboundSub.stopTest" }}
+        </a-button>
+        <a-button
+          v-if="subFilter.search || subFilter.country || subFilter.datacenter || subFilter.status !== 'all'"
+          size="small"
+          icon="close"
+          @click="resetSubFilters"
+        >
+          {{ i18n "reset" }}
+        </a-button>
+      </div>
+
+      <div :style="{ fontSize: '12px', opacity: 0.8 }">
+        <span>{{ i18n "pages.xray.outboundSub.showing" }} [[ filteredSubNodes.length ]] / [[ (activeSub.nodes || []).length ]]</span>
+      </div>
+    </div>
+
+    <!-- Live Background Progress -->
+    <div v-if="subTestStatus.running || subTestStatus.total > 0" :style="{ marginTop: '10px' }">
+      <div :style="{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', marginBottom: '4px' }">
+        <span>
+          <a-tag :color="subTestStatus.running ? 'processing' : 'blue'">
+            [[ subTestStatus.running ? '{{ i18n "pages.xray.outboundSub.runningBg" }}' : '{{ i18n "pages.xray.outboundSub.lastRun" }}' ]]
+            · [[ subTestStatus.mode === 'urltest' ? 'URL Test' : 'Check / Scan' ]]
+          </a-tag>
+          [[ subTestStatus.completed ]] / [[ subTestStatus.total ]]
+        </span>
+        <span>
+          <a-tag color="green">OK: [[ subTestStatus.passed ]]</a-tag>
+          <a-tag color="red">Fail: [[ subTestStatus.failed ]]</a-tag>
+        </span>
+      </div>
+      <a-progress
+        :percent="subTestStatus.total > 0 ? Math.round((subTestStatus.completed / subTestStatus.total) * 100) : 0"
+        :status="subTestStatus.running ? 'active' : 'normal'"
+        size="small"
+      ></a-progress>
+    </div>
+  </a-card>
+
+  <!-- Configs Table -->
+  <a-empty v-if="outboundSubs.length === 0" description='{{ i18n "pages.xray.outboundSub.empty" }}'></a-empty>
+  <a-table
+    v-else-if="activeSub"
+    :columns="subNodeColumns"
+    :data-source="filteredSubNodes"
+    :row-key="r => r.id"
+    bordered
+    size="small"
+    :scroll="isMobile ? {} : { x: 960 }"
+    :pagination="{ pageSize: 25, showSizeChanger: true, pageSizeOptions: ['25', '50', '100', '250'] }"
+  >
+    <template slot="index" slot-scope="text, record, idx">
+      <span>[[ idx + 1 ]]</span>
+    </template>
+
+    <template slot="remark" slot-scope="text, record">
+      <div :style="{ fontWeight: 500, wordBreak: 'break-word' }">[[ record.remark ]]</div>
+      <div :style="{ fontSize: '11px', opacity: 0.72 }">
+        <a-tag color="purple" size="small" :style="{ marginInlineEnd: '4px' }">[[ record.protocol ]]</a-tag>
+        <span style="font-family: monospace;">[[ record.address ]]:[[ record.port ]]</span>
+      </div>
+    </template>
+
+    <template slot="exitIp" slot-scope="text, record">
+      <template v-if="record.exitIp">
+        <a-tag color="cyan" style="font-family: monospace; cursor: pointer;" @click="copySubText(record.exitIp)">
+          [[ record.exitIp ]]
+        </a-tag>
+      </template>
+      <a-tooltip v-else-if="record.lastError" :title="record.lastError">
+        <a-tag color="red">{{ i18n "pages.xray.outboundSub.errorTag" }}</a-tag>
+      </a-tooltip>
+      <span v-else style="opacity: 0.45;">—</span>
+    </template>
+
+    <template slot="country" slot-scope="text, record">
+      <span v-if="record.countryCode">
+        [[ GeoUtil.flag(record.countryCode) ]] [[ GeoUtil.countryName(record.countryCode) || record.countryCode ]]
+      </span>
+      <span v-else style="opacity: 0.45;">—</span>
+    </template>
+
+    <template slot="datacenter" slot-scope="text, record">
+      <template v-if="record.datacenter">
+        <div>[[ record.datacenter ]]</div>
+        <div v-if="record.asn" :style="{ fontSize: '11px', opacity: 0.65 }">[[ record.asn ]]</div>
+      </template>
+      <span v-else style="opacity: 0.45;">—</span>
+    </template>
+
+    <template slot="scanDelay" slot-scope="text, record">
+      <a-spin v-if="subNodeTesting[record.id] === 'scan'" size="small"></a-spin>
+      <a-tag v-else-if="record.scanDelay > 0" :color="record.scanDelay < 800 ? 'green' : (record.scanDelay < 2000 ? 'blue' : 'orange')">
+        [[ record.scanDelay ]] ms
+      </a-tag>
+      <a-tooltip v-else-if="record.scanDelay < 0" :title="record.lastError || 'Failed'">
+        <a-tag color="red">Fail</a-tag>
+      </a-tooltip>
+      <span v-else style="opacity: 0.45;">—</span>
+    </template>
+
+    <template slot="urlTestDelay" slot-scope="text, record">
+      <a-spin v-if="subNodeTesting[record.id] === 'urltest'" size="small"></a-spin>
+      <a-tag v-else-if="record.urlTestDelay > 0" :color="record.urlTestDelay < 500 ? 'green' : (record.urlTestDelay < 1500 ? 'blue' : 'orange')">
+        [[ record.urlTestDelay ]] ms
+        <span v-if="record.urlTestCode">([[ record.urlTestCode ]])</span>
+      </a-tag>
+      <a-tooltip v-else-if="record.urlTestDelay < 0" :title="record.lastError || 'Failed'">
+        <a-tag color="red">Fail</a-tag>
+      </a-tooltip>
+      <span v-else style="opacity: 0.45;">—</span>
+    </template>
+
+    <template slot="actions" slot-scope="text, record">
+      <a-space size="small">
+        <a-tooltip title='{{ i18n "pages.xray.outboundSub.checkScan" }}'>
+          <a-button
+            size="small"
+            icon="radar-chart"
+            :loading="subNodeTesting[record.id] === 'scan'"
+            :disabled="Boolean(subNodeTesting[record.id])"
+            @click="testSingleSubNode(record, 'scan')"
+          ></a-button>
+        </a-tooltip>
+        <a-tooltip title='{{ i18n "pages.xray.outboundSub.urlTest" }}'>
+          <a-button
+            size="small"
+            icon="thunderbolt"
+            :loading="subNodeTesting[record.id] === 'urltest'"
+            :disabled="Boolean(subNodeTesting[record.id])"
+            @click="testSingleSubNode(record, 'urltest')"
+          ></a-button>
+        </a-tooltip>
+        <a-tooltip v-if="subNodeExistingTag(record)" :title="subNodeExistingTag(record)">
+          <a-tag color="green" style="margin: 0;">
+            <a-icon type="check"></a-icon> [[ subNodeExistingTag(record) ]]
+          </a-tag>
+        </a-tooltip>
+        <a-button
+          v-else
+          type="primary"
+          size="small"
+          icon="plus"
+          @click="addSubNodeToOutbounds(record)"
+        >
+          {{ i18n "pages.xray.outboundSub.addOutbound" }}
+        </a-button>
+      </a-space>
+    </template>
+  </a-table>
+</a-space>
+{{end}}

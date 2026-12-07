@@ -81,6 +81,7 @@ func TestEditedTemplatesParse(t *testing.T) {
 		"html/modals/xray_dns_modal.html",
 		"html/modals/ovpn_config_modal.html",
 		"html/xray.html",
+		"html/settings/xray/subs.html",
 		"html/component/aSidebar.html", // permission-gated tabs
 	}
 	for _, f := range files {
