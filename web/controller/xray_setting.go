@@ -53,6 +53,10 @@ func (a *XraySettingController) initRouter(g *gin.RouterGroup) {
 	g.POST("/update", a.updateSetting)
 	g.POST("/resetOutboundsTraffic", a.resetOutboundsTraffic)
 	g.POST("/testOutbound", a.testOutbound)
+	g.POST("/speedOutbound", a.speedOutbound)
+	g.POST("/speedOutbound/start", a.startOutboundSpeedBatch)
+	g.POST("/speedOutbound/stop", a.stopOutboundSpeedBatch)
+	g.GET("/speedOutbound/status", a.getOutboundSpeedBatchStatus)
 
 	g.GET("/sub/list", a.listOutboundSubs)
 	g.POST("/sub/add", a.addOutboundSub)
@@ -439,4 +443,47 @@ func (a *XraySettingController) testOutbound(c *gin.Context) {
 	}
 
 	jsonObj(c, result, nil)
+}
+
+func (a *XraySettingController) speedOutbound(c *gin.Context) {
+	outboundJSON := c.PostForm("outbound")
+	allOutboundsJSON := c.PostForm("allOutbounds")
+	speedMB, _ := strconv.Atoi(c.PostForm("speedMb"))
+
+	if outboundJSON == "" {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), common.NewError("outbound parameter is required"))
+		return
+	}
+
+	result, err := a.OutboundService.SpeedOutbound(c.Request.Context(), outboundJSON, allOutboundsJSON, speedMB)
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		return
+	}
+	jsonObj(c, result, nil)
+}
+
+func (a *XraySettingController) startOutboundSpeedBatch(c *gin.Context) {
+	allOutboundsJSON := c.PostForm("allOutbounds")
+	speedMB, _ := strconv.Atoi(c.PostForm("speedMb"))
+	if strings.TrimSpace(allOutboundsJSON) == "" {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), common.NewError("allOutbounds parameter is required"))
+		return
+	}
+	st, err := a.OutboundService.StartOutboundSpeedBatch(allOutboundsJSON, speedMB)
+	if err != nil {
+		pureJsonMsg(c, http.StatusOK, false, err.Error())
+		return
+	}
+	jsonObj(c, st, nil)
+}
+
+func (a *XraySettingController) stopOutboundSpeedBatch(c *gin.Context) {
+	st := a.OutboundService.StopOutboundSpeedBatch()
+	jsonObj(c, st, nil)
+}
+
+func (a *XraySettingController) getOutboundSpeedBatchStatus(c *gin.Context) {
+	st := a.OutboundService.GetOutboundSpeedBatchStatus()
+	jsonObj(c, st, nil)
 }

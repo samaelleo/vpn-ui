@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -132,6 +133,122 @@ type TestOutboundResult struct {
 	Exit *ExitInfo `json:"exit,omitempty"`
 }
 
+// OutboundSpeedResult represents the Download + Upload speed test result for a single outbound.
+type OutboundSpeedResult struct {
+	Tag          string  `json:"tag"`
+	Success      bool    `json:"success"`
+	DownloadMbps float64 `json:"downloadMbps"`
+	UploadMbps   float64 `json:"uploadMbps"`
+	SpeedMb      int     `json:"speedMb"`
+	Error        string  `json:"error,omitempty"`
+}
+
+// OutboundSpeedBatchStatus describes the in-memory background speed test job across outbounds.
+type OutboundSpeedBatchStatus struct {
+	Running    bool                           `json:"running"`
+	SpeedMb    int                            `json:"speedMb"`
+	Total      int                            `json:"total"`
+	Completed  int                            `json:"completed"`
+	Passed     int                            `json:"passed"`
+	Failed     int                            `json:"failed"`
+	CurrentTag string                         `json:"currentTag,omitempty"`
+	StartedAt  int64                          `json:"startedAt"`
+	FinishedAt int64                          `json:"finishedAt"`
+	Results    map[string]OutboundSpeedResult `json:"results,omitempty"`
+}
+
+var outboundSpeedRunner = struct {
+	mu      sync.Mutex
+	cancel  context.CancelFunc
+	status  OutboundSpeedBatchStatus
+	results map[string]OutboundSpeedResult
+}{
+	results: make(map[string]OutboundSpeedResult),
+}
+
+// startTempXrayForOutbound validates an outbound payload, synthesizes any managed VPN/SSH
+// tunnels just like the live config does, starts a temporary Xray instance on a local
+// SOCKS5 port, and returns a cleanup callback. Caller must invoke cleanup when done.
+func (s *OutboundService) startTempXrayForOutbound(outboundJSON, allOutboundsJSON string) (string, int, func(), string) {
+	noop := func() {}
+
+	var testOutbound map[string]any
+	if err := json.Unmarshal([]byte(outboundJSON), &testOutbound); err != nil {
+		return "", 0, noop, fmt.Sprintf("Invalid outbound JSON: %v", err)
+	}
+	outboundTag, _ := testOutbound["tag"].(string)
+	if outboundTag == "" {
+		return "", 0, noop, "Outbound has no tag"
+	}
+	if protocol, _ := testOutbound["protocol"].(string); protocol == "blackhole" || outboundTag == "blocked" {
+		return outboundTag, 0, noop, "Blocked/blackhole outbound cannot be tested"
+	}
+
+	var allOutbounds []any
+	if allOutboundsJSON != "" {
+		if err := json.Unmarshal([]byte(allOutboundsJSON), &allOutbounds); err != nil {
+			return outboundTag, 0, noop, fmt.Sprintf("Invalid allOutbounds JSON: %v", err)
+		}
+	}
+	if len(allOutbounds) == 0 {
+		allOutbounds = []any{testOutbound}
+	}
+
+	// Read the stored tunnels ONCE, so the refusal below and the synthesis inside
+	// createTestConfig cannot disagree about a tunnel that changed in between.
+	tunnels := (&VpnOutboundService{}).List()
+	sshTunnels := (&SshOutboundService{}).List()
+
+	if t, ok := findVpnTunnel(tunnels, outboundTag); ok {
+		if why := vpnOutNotTestable(t); why != "" {
+			return outboundTag, 0, noop, why
+		}
+	}
+
+	testPort, err := findAvailablePort()
+	if err != nil {
+		return outboundTag, 0, noop, fmt.Sprintf("Failed to find available port: %v", err)
+	}
+
+	testConfig := s.createTestConfig(outboundTag, allOutbounds, testPort, tunnels, sshTunnels)
+	testConfigPath, err := createTestConfigPath()
+	if err != nil {
+		return outboundTag, 0, noop, fmt.Sprintf("Failed to create test config path: %v", err)
+	}
+
+	testProcess := xray.NewTestProcess(testConfig, testConfigPath)
+	cleanup := func() {
+		if testProcess.IsRunning() {
+			_ = testProcess.Stop()
+		}
+		_ = os.Remove(testConfigPath)
+	}
+
+	if err := testProcess.Start(); err != nil {
+		cleanup()
+		return outboundTag, 0, noop, fmt.Sprintf("Failed to start test xray instance: %v", err)
+	}
+
+	if err := waitForPort(testPort, 3*time.Second); err != nil {
+		var reason string
+		if !testProcess.IsRunning() {
+			reason = fmt.Sprintf("Xray process exited: %s", testProcess.GetResult())
+		} else {
+			reason = fmt.Sprintf("Xray failed to start listening: %v", err)
+		}
+		cleanup()
+		return outboundTag, 0, noop, reason
+	}
+
+	if !testProcess.IsRunning() {
+		reason := fmt.Sprintf("Xray process exited: %s", testProcess.GetResult())
+		cleanup()
+		return outboundTag, 0, noop, reason
+	}
+
+	return outboundTag, testPort, cleanup, ""
+}
+
 // TestOutbound tests an outbound by creating a temporary xray instance and measuring response time.
 // allOutboundsJSON must be a JSON array of all outbounds; they are copied into the test config
 // and then put through the SAME synthesis the live config gets (see createTestConfig), so what
@@ -151,119 +268,14 @@ func (s *OutboundService) TestOutbound(outboundJSON string, testURL string, allO
 	}
 	defer testSemaphore.Unlock()
 
-	// Parse the outbound being tested to get its tag
-	var testOutbound map[string]any
-	if err := json.Unmarshal([]byte(outboundJSON), &testOutbound); err != nil {
+	_, testPort, cleanup, errMsg := s.startTempXrayForOutbound(outboundJSON, allOutboundsJSON)
+	if errMsg != "" {
 		return &TestOutboundResult{
 			Success: false,
-			Error:   fmt.Sprintf("Invalid outbound JSON: %v", err),
+			Error:   errMsg,
 		}, nil
 	}
-	outboundTag, _ := testOutbound["tag"].(string)
-	if outboundTag == "" {
-		return &TestOutboundResult{
-			Success: false,
-			Error:   "Outbound has no tag",
-		}, nil
-	}
-	if protocol, _ := testOutbound["protocol"].(string); protocol == "blackhole" || outboundTag == "blocked" {
-		return &TestOutboundResult{
-			Success: false,
-			Error:   "Blocked/blackhole outbound cannot be tested",
-		}, nil
-	}
-
-	// Use all outbounds when provided; otherwise fall back to single outbound
-	var allOutbounds []any
-	if allOutboundsJSON != "" {
-		if err := json.Unmarshal([]byte(allOutboundsJSON), &allOutbounds); err != nil {
-			return &TestOutboundResult{
-				Success: false,
-				Error:   fmt.Sprintf("Invalid allOutbounds JSON: %v", err),
-			}, nil
-		}
-	}
-	if len(allOutbounds) == 0 {
-		allOutbounds = []any{testOutbound}
-	}
-
-	// Read the stored tunnels ONCE, so the refusal below and the synthesis inside
-	// createTestConfig cannot disagree about a tunnel that changed in between.
-	tunnels := (&VpnOutboundService{}).List()
-	sshTunnels := (&SshOutboundService{}).List()
-
-	// A tunnel with no live device is refused here rather than tested. The synthesis
-	// turns that tag into a BLACKHOLE (applyVpnOutboundsWith fails closed), so the test
-	// would otherwise report "Request failed" and leave the operator guessing between a
-	// dead tunnel, a dead proxy and a dead internet. Naming the tunnel is the whole
-	// value: this is the one failure the test can diagnose exactly.
-	if t, ok := findVpnTunnel(tunnels, outboundTag); ok {
-		if why := vpnOutNotTestable(t); why != "" {
-			return &TestOutboundResult{Success: false, Error: why}, nil
-		}
-	}
-
-	// Find an available port for test inbound
-	testPort, err := findAvailablePort()
-	if err != nil {
-		return &TestOutboundResult{
-			Success: false,
-			Error:   fmt.Sprintf("Failed to find available port: %v", err),
-		}, nil
-	}
-
-	// Copy all outbounds, synthesize the tunnels over them, add test inbound and route rule
-	testConfig := s.createTestConfig(outboundTag, allOutbounds, testPort, tunnels, sshTunnels)
-
-	// Use a temporary config file so the main config.json is never overwritten
-	testConfigPath, err := createTestConfigPath()
-	if err != nil {
-		return &TestOutboundResult{
-			Success: false,
-			Error:   fmt.Sprintf("Failed to create test config path: %v", err),
-		}, nil
-	}
-	defer os.Remove(testConfigPath) // ensure temp file is removed even if process is not stopped
-
-	// Create temporary xray process with its own config file
-	testProcess := xray.NewTestProcess(testConfig, testConfigPath)
-	defer func() {
-		if testProcess.IsRunning() {
-			testProcess.Stop()
-		}
-	}()
-
-	// Start the test process
-	if err := testProcess.Start(); err != nil {
-		return &TestOutboundResult{
-			Success: false,
-			Error:   fmt.Sprintf("Failed to start test xray instance: %v", err),
-		}, nil
-	}
-
-	// Wait for xray to start listening on the test port
-	if err := waitForPort(testPort, 3*time.Second); err != nil {
-		if !testProcess.IsRunning() {
-			result := testProcess.GetResult()
-			return &TestOutboundResult{
-				Success: false,
-				Error:   fmt.Sprintf("Xray process exited: %s", result),
-			}, nil
-		}
-		return &TestOutboundResult{
-			Success: false,
-			Error:   fmt.Sprintf("Xray failed to start listening: %v", err),
-		}, nil
-	}
-
-	// Check if process is still running
-	if !testProcess.IsRunning() {
-		result := testProcess.GetResult()
-		return &TestOutboundResult{
-			Success: false,
-			Error:   fmt.Sprintf("Xray process exited: %s", result),
-		}, nil
-	}
+	defer cleanup()
 
 	// Test the connection through proxy
 	delay, statusCode, err := s.testConnection(testPort, testURL)
@@ -283,6 +295,200 @@ func (s *OutboundService) TestOutbound(outboundJSON string, testURL string, allO
 		StatusCode: statusCode,
 		Exit:       exitOrNil(s.probeExit(testPort)),
 	}, nil
+}
+
+// SpeedOutbound runs a Download + Upload speed test through one outbound and stores
+// the latest result in memory by outbound tag.
+func (s *OutboundService) SpeedOutbound(ctx context.Context, outboundJSON, allOutboundsJSON string, speedMB int) (*OutboundSpeedResult, error) {
+	if !testSemaphore.TryLock() {
+		return &OutboundSpeedResult{
+			Success: false,
+			Error:   "Another outbound test is already running, please wait",
+		}, nil
+	}
+	defer testSemaphore.Unlock()
+
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	res := s.runSpeedOutboundLocked(ctx, outboundJSON, allOutboundsJSON, speedMB)
+	outboundSpeedRunner.mu.Lock()
+	if res.Tag != "" {
+		outboundSpeedRunner.results[res.Tag] = *res
+	}
+	outboundSpeedRunner.mu.Unlock()
+	return res, nil
+}
+
+func (s *OutboundService) runSpeedOutboundLocked(ctx context.Context, outboundJSON, allOutboundsJSON string, speedMB int) *OutboundSpeedResult {
+	reqSpeedMB := normalizeSpeedMB(speedMB)
+	outboundTag, testPort, cleanup, errMsg := s.startTempXrayForOutbound(outboundJSON, allOutboundsJSON)
+	if errMsg != "" {
+		return &OutboundSpeedResult{
+			Tag:          outboundTag,
+			Success:      false,
+			DownloadMbps: -1,
+			UploadMbps:   -1,
+			SpeedMb:      reqSpeedMB,
+			Error:        errMsg,
+		}
+	}
+	defer cleanup()
+
+	client, err := newSocksHTTPClient(testPort, 0)
+	if err != nil {
+		return &OutboundSpeedResult{
+			Tag:          outboundTag,
+			Success:      false,
+			DownloadMbps: -1,
+			UploadMbps:   -1,
+			SpeedMb:      reqSpeedMB,
+			Error:        err.Error(),
+		}
+	}
+	defer client.CloseIdleConnections()
+
+	maxBytes := int64(reqSpeedMB) << 20
+	dlURL := fmt.Sprintf(defaultSpeedDownloadFn, maxBytes)
+	dlMbps, ulMbps, speedErr := runProxySpeedProbe(ctx, client, dlURL, defaultSpeedUploadURL, maxBytes)
+	res := &OutboundSpeedResult{
+		Tag:          outboundTag,
+		Success:      speedErr == nil && dlMbps > 0 && ulMbps > 0,
+		DownloadMbps: dlMbps,
+		UploadMbps:   ulMbps,
+		SpeedMb:      reqSpeedMB,
+	}
+	if speedErr != nil {
+		res.Error = speedErr.Error()
+	}
+	return res
+}
+
+type outboundSpeedTarget struct {
+	tag  string
+	json string
+}
+
+func collectTestableOutbounds(allOutboundsJSON string) ([]outboundSpeedTarget, error) {
+	var list []map[string]any
+	if err := json.Unmarshal([]byte(allOutboundsJSON), &list); err != nil {
+		return nil, fmt.Errorf("invalid allOutbounds JSON: %w", err)
+	}
+	targets := make([]outboundSpeedTarget, 0, len(list))
+	for _, ob := range list {
+		tag, _ := ob["tag"].(string)
+		proto, _ := ob["protocol"].(string)
+		if tag == "" || tag == "blocked" || proto == "blackhole" {
+			continue
+		}
+		raw, err := json.Marshal(ob)
+		if err != nil {
+			continue
+		}
+		targets = append(targets, outboundSpeedTarget{tag: tag, json: string(raw)})
+	}
+	return targets, nil
+}
+
+func copyOutboundSpeedResults(src map[string]OutboundSpeedResult) map[string]OutboundSpeedResult {
+	dst := make(map[string]OutboundSpeedResult, len(src))
+	for k, v := range src {
+		dst[k] = v
+	}
+	return dst
+}
+
+// GetOutboundSpeedBatchStatus returns current/last outbound speed test state and cached per-tag results.
+func (s *OutboundService) GetOutboundSpeedBatchStatus() OutboundSpeedBatchStatus {
+	outboundSpeedRunner.mu.Lock()
+	defer outboundSpeedRunner.mu.Unlock()
+	st := outboundSpeedRunner.status
+	st.Results = copyOutboundSpeedResults(outboundSpeedRunner.results)
+	return st
+}
+
+// StopOutboundSpeedBatch cancels an active batch speed test across outbounds.
+func (s *OutboundService) StopOutboundSpeedBatch() OutboundSpeedBatchStatus {
+	outboundSpeedRunner.mu.Lock()
+	if outboundSpeedRunner.status.Running && outboundSpeedRunner.cancel != nil {
+		outboundSpeedRunner.cancel()
+	}
+	st := outboundSpeedRunner.status
+	st.Results = copyOutboundSpeedResults(outboundSpeedRunner.results)
+	outboundSpeedRunner.mu.Unlock()
+	return st
+}
+
+// StartOutboundSpeedBatch sequentially runs Download + Upload speed tests across every
+// testable outbound in allOutboundsJSON in a cancellable background goroutine.
+func (s *OutboundService) StartOutboundSpeedBatch(allOutboundsJSON string, speedMB int) (OutboundSpeedBatchStatus, error) {
+	targets, err := collectTestableOutbounds(allOutboundsJSON)
+	if err != nil {
+		return OutboundSpeedBatchStatus{}, err
+	}
+	if len(targets) == 0 {
+		return OutboundSpeedBatchStatus{}, fmt.Errorf("no testable outbounds found")
+	}
+
+	reqSpeedMB := normalizeSpeedMB(speedMB)
+	outboundSpeedRunner.mu.Lock()
+	if outboundSpeedRunner.status.Running {
+		outboundSpeedRunner.mu.Unlock()
+		return OutboundSpeedBatchStatus{}, fmt.Errorf("outbound speed test batch is already running")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	outboundSpeedRunner.cancel = cancel
+	outboundSpeedRunner.status = OutboundSpeedBatchStatus{
+		Running:   true,
+		SpeedMb:   reqSpeedMB,
+		Total:     len(targets),
+		StartedAt: time.Now().UnixMilli(),
+	}
+	st := outboundSpeedRunner.status
+	st.Results = copyOutboundSpeedResults(outboundSpeedRunner.results)
+	outboundSpeedRunner.mu.Unlock()
+
+	go s.runOutboundSpeedBatch(ctx, targets, allOutboundsJSON, reqSpeedMB)
+	return st, nil
+}
+
+func (s *OutboundService) runOutboundSpeedBatch(ctx context.Context, targets []outboundSpeedTarget, allOutboundsJSON string, speedMB int) {
+	defer func() {
+		outboundSpeedRunner.mu.Lock()
+		outboundSpeedRunner.status.Running = false
+		outboundSpeedRunner.status.CurrentTag = ""
+		outboundSpeedRunner.status.FinishedAt = time.Now().UnixMilli()
+		outboundSpeedRunner.cancel = nil
+		outboundSpeedRunner.mu.Unlock()
+	}()
+
+	for _, t := range targets {
+		if ctx.Err() != nil {
+			return
+		}
+		outboundSpeedRunner.mu.Lock()
+		outboundSpeedRunner.status.CurrentTag = t.tag
+		outboundSpeedRunner.mu.Unlock()
+
+		testSemaphore.Lock()
+		res := s.runSpeedOutboundLocked(ctx, t.json, allOutboundsJSON, speedMB)
+		testSemaphore.Unlock()
+		if ctx.Err() != nil {
+			return
+		}
+
+		outboundSpeedRunner.mu.Lock()
+		if res != nil && res.Tag != "" {
+			outboundSpeedRunner.results[res.Tag] = *res
+		}
+		outboundSpeedRunner.status.Completed++
+		if res != nil && res.Success {
+			outboundSpeedRunner.status.Passed++
+		} else {
+			outboundSpeedRunner.status.Failed++
+		}
+		outboundSpeedRunner.mu.Unlock()
+	}
 }
 
 // exitOrNil drops an exit probe that learned nothing, so the field is absent

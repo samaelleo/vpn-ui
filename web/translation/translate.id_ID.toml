@@ -820,6 +820,7 @@
 "useComma" = "Item yang dipisahkan koma"
 
 [pages.xray.outbound]
+"speedTestAll" = "Speed Test All"
 "warpChooseDesc" = "Choose how to route through Cloudflare WARP:"
 "warpWireguard" = "WARP WireGuard"
 "warpSocks" = "WARP Socks (Official WARP-CLI)"

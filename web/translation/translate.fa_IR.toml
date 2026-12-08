@@ -820,6 +820,7 @@
 "useComma" = "موارد جدا شده با کاما"
 
 [pages.xray.outbound]
+"speedTestAll" = "تست سرعت همه"
 "warpChooseDesc" = "Choose how to route through Cloudflare WARP:"
 "warpWireguard" = "WARP WireGuard"
 "warpSocks" = "WARP Socks (Official WARP-CLI)"

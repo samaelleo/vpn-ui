@@ -273,7 +273,8 @@
     { title: '{{ i18n "pages.xray.outbound.address"}}', align: 'center', width: 50, scopedSlots: { customRender: 'address' } },
     { title: '{{ i18n "pages.inbounds.traffic" }}', align: 'center', width: 50, scopedSlots: { customRender: 'traffic' } },
     { title: '{{ i18n "pages.xray.outbound.testResult" }}', align: 'center', width: 200, scopedSlots: { customRender: 'testResult' } },
-    { title: '{{ i18n "pages.xray.outbound.test" }}', align: 'center', width: 60, scopedSlots: { customRender: 'test' } },
+    { title: '{{ i18n "pages.xray.outboundSub.speedCol" }}', align: 'center', width: 150, scopedSlots: { customRender: 'speedResult' } },
+    { title: '{{ i18n "pages.xray.outbound.test" }}', align: 'center', width: 96, scopedSlots: { customRender: 'test' } },
   ];
 
   const reverseColumns = [
@@ -375,6 +376,10 @@
       vpnOutKindList: null,
       outboundsTraffic: [],
       outboundTestStates: {}, // Track testing state and results for each outbound
+      outboundSpeedMb: 30,
+      outboundSpeedStates: {},
+      outboundSpeedBatch: { running: false, speedMb: 30, total: 0, completed: 0, passed: 0, failed: 0, currentTag: '' },
+      _outboundSpeedPollTimer: null,
       outboundSubs: [],
       activeSubId: 0,
       subActionLoading: false,
@@ -1256,6 +1261,110 @@
           Vue.prototype.$message.error('{{ i18n "pages.xray.outbound.testError" }}: ' + error.message);
         }
       },
+      applyOutboundSpeedResults(resultsMap) {
+        if (!resultsMap || typeof resultsMap !== 'object') return;
+        Object.keys(resultsMap).forEach(tag => {
+          const item = resultsMap[tag];
+          if (!item) return;
+          const prev = this.outboundSpeedStates[tag] || {};
+          this.$set(this.outboundSpeedStates, tag, {
+            ...prev,
+            ...item,
+            testing: false,
+          });
+        });
+      },
+      async testOutboundSpeed(index) {
+        const outbound = this.templateSettings.outbounds[index];
+        if (!outbound || !outbound.tag) {
+          Vue.prototype.$message.error('{{ i18n "pages.xray.outbound.testError" }}');
+          return;
+        }
+        if (outbound.protocol === 'blackhole' || outbound.tag === 'blocked') {
+          Vue.prototype.$message.warning('{{ i18n "pages.xray.outbound.testError" }}: blocked/blackhole outbound');
+          return;
+        }
+        const tag = outbound.tag;
+        this.$set(this.outboundSpeedStates, tag, {
+          ...(this.outboundSpeedStates[tag] || {}),
+          testing: true,
+        });
+        try {
+          const msg = await HttpUtil.post('/panel/xray/speedOutbound', {
+            outbound: JSON.stringify(outbound),
+            allOutbounds: JSON.stringify(this.templateSettings.outbounds || []),
+            speedMb: this.outboundSpeedMb || 30,
+          });
+          if (msg.success && msg.obj) {
+            const r = msg.obj;
+            this.$set(this.outboundSpeedStates, tag, { ...r, testing: false });
+            if (r.success) {
+              Vue.prototype.$message.success(`${tag}: ↓ ${r.downloadMbps} Mbps · ↑ ${r.uploadMbps} Mbps`);
+            } else {
+              Vue.prototype.$message.error(`${tag}: ${r.error || 'Speed test failed'}`);
+            }
+          } else {
+            this.$set(this.outboundSpeedStates, tag, {
+              testing: false,
+              success: false,
+              error: msg.msg || 'Speed test failed',
+            });
+          }
+        } catch (error) {
+          this.$set(this.outboundSpeedStates, tag, {
+            testing: false,
+            success: false,
+            error: error.message || 'Speed test failed',
+          });
+        }
+      },
+      async startAllOutboundsSpeedTest() {
+        const outbounds = (this.templateSettings && Array.isArray(this.templateSettings.outbounds)) ? this.templateSettings.outbounds : [];
+        if (outbounds.length === 0) return;
+        const msg = await HttpUtil.post('/panel/xray/speedOutbound/start', {
+          allOutbounds: JSON.stringify(outbounds),
+          speedMb: this.outboundSpeedMb || 30,
+        });
+        if (msg.success && msg.obj) {
+          this.outboundSpeedBatch = msg.obj;
+          this.applyOutboundSpeedResults(msg.obj.results);
+          this.startOutboundSpeedPolling();
+        }
+      },
+      async stopAllOutboundsSpeedTest() {
+        const msg = await HttpUtil.post('/panel/xray/speedOutbound/stop');
+        if (msg.success && msg.obj) {
+          this.outboundSpeedBatch = msg.obj;
+          this.applyOutboundSpeedResults(msg.obj.results);
+        }
+        await this.loadOutboundSpeedStatus();
+      },
+      startOutboundSpeedPolling() {
+        this.stopOutboundSpeedPolling();
+        this._outboundSpeedPollTimer = setInterval(() => {
+          this.loadOutboundSpeedStatus();
+        }, 1500);
+      },
+      stopOutboundSpeedPolling() {
+        if (this._outboundSpeedPollTimer) {
+          clearInterval(this._outboundSpeedPollTimer);
+          this._outboundSpeedPollTimer = null;
+        }
+      },
+      async loadOutboundSpeedStatus() {
+        const msg = await HttpUtil.get('/panel/xray/speedOutbound/status');
+        if (!msg.success || !msg.obj) return;
+        this.outboundSpeedBatch = msg.obj;
+        if (msg.obj.speedMb && !this.outboundSpeedMb) {
+          this.outboundSpeedMb = msg.obj.speedMb;
+        }
+        this.applyOutboundSpeedResults(msg.obj.results);
+        if (msg.obj.running) {
+          this.startOutboundSpeedPolling();
+        } else {
+          this.stopOutboundSpeedPolling();
+        }
+      },
       addReverse() {
         reverseModal.show({
           title: '{{ i18n "pages.xray.outbound.addReverse"}}',
@@ -1925,6 +2034,7 @@
     },
     beforeDestroy() {
       this.stopSubStatusPolling();
+      this.stopOutboundSpeedPolling();
     },
     async mounted() {
       // 'tpl-basic' was the strip's default-active-key. The five keys after it
@@ -1936,7 +2046,7 @@
       }
       // In parallel: awaiting the tags AFTER the settings let the table paint once
       // with an empty tag list, so every ssh row flashed "socks" before correcting.
-      await Promise.all([this.getXraySetting(), this.loadSshOutboundTags(), this.loadVpnOutbounds(), this.loadVpnOutKinds(), this.loadOutboundSubs()]);
+      await Promise.all([this.getXraySetting(), this.loadSshOutboundTags(), this.loadVpnOutbounds(), this.loadVpnOutKinds(), this.loadOutboundSubs(), this.loadOutboundSpeedStatus()]);
       // Not awaited with the rest: this is one request per tunnel and only decides
       // a status dot, so the table should not wait on a driver that is slow to
       // answer (a dialling client, an unreachable peer).

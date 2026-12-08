@@ -270,3 +270,32 @@ func TestRunProxySpeedProbeAndHelpers(t *testing.T) {
 		t.Errorf("expected partial failure speed node to report fail")
 	}
 }
+
+func TestCollectTestableOutboundsAndSpeedStatus(t *testing.T) {
+	raw := `[
+		{"tag":"direct","protocol":"freedom"},
+		{"tag":"blocked","protocol":"blackhole"},
+		{"tag":"custom-bh","protocol":"blackhole"},
+		{"tag":"","protocol":"vless"},
+		{"tag":"edge-nl","protocol":"vless"}
+	]`
+	targets, err := collectTestableOutbounds(raw)
+	if err != nil {
+		t.Fatalf("collectTestableOutbounds failed: %v", err)
+	}
+	if len(targets) != 2 {
+		t.Fatalf("expected 2 testable outbounds, got %d: %#v", len(targets), targets)
+	}
+	if targets[0].tag != "direct" || targets[1].tag != "edge-nl" {
+		t.Errorf("unexpected target order/tags: %#v", targets)
+	}
+
+	var svc OutboundService
+	if _, err := svc.StartOutboundSpeedBatch(`[{"tag":"blocked","protocol":"blackhole"}]`, 30); err == nil {
+		t.Errorf("expected error when no testable outbounds exist")
+	}
+	st := svc.GetOutboundSpeedBatchStatus()
+	if st.Running {
+		t.Errorf("expected idle outbound speed batch status")
+	}
+}

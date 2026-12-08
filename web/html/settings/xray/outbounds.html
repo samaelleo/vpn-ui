@@ -17,23 +17,75 @@
                      they are account setup flows for a specific provider. -->
             </a-space>
         </a-col>
-        <a-col :xs="12" :sm="12" :lg="12" :style="{ textAlign: 'right' }">
-            <a-button-group>
-                <a-button icon="sync" @click="refreshOutboundTraffic()"
-                    :loading="refreshing"></a-button>
-                <a-popconfirm placement="topRight"
-                    @confirm="resetOutboundTraffic(-1)"
-                    title='{{ i18n "pages.inbounds.resetTrafficContent"}}'
-                    :overlay-class-name="themeSwitcher.currentTheme"
-                    ok-text='{{ i18n "reset"}}'
-                    cancel-text='{{ i18n "cancel"}}'>
-                    <a-icon slot="icon" type="question-circle-o"
-                        :style="{ color: themeSwitcher.isDarkTheme ? '#008771' : '#008771' }"></a-icon>
-                    <a-button icon="retweet"></a-button>
-                </a-popconfirm>
-            </a-button-group>
+        <a-col :xs="24" :sm="24" :lg="12" :style="{ textAlign: isMobile ? 'left' : 'right', marginTop: isMobile ? '8px' : '0' }">
+            <a-space direction="horizontal" size="small" style="flex-wrap: wrap;">
+                <a-select
+                    v-model.number="outboundSpeedMb"
+                    size="small"
+                    :style="{ width: '82px' }"
+                    :dropdown-class-name="themeSwitcher.currentTheme"
+                >
+                    <a-select-option :value="5">5 MB</a-select-option>
+                    <a-select-option :value="15">15 MB</a-select-option>
+                    <a-select-option :value="30">30 MB</a-select-option>
+                    <a-select-option :value="50">50 MB</a-select-option>
+                </a-select>
+                <a-button
+                    type="default"
+                    icon="dashboard"
+                    :disabled="outboundSpeedBatch.running || outboundData.length === 0"
+                    @click="startAllOutboundsSpeedTest()"
+                >
+                    {{ i18n "pages.xray.outbound.speedTestAll" }}
+                </a-button>
+                <a-button
+                    v-if="outboundSpeedBatch.running"
+                    type="danger"
+                    icon="stop"
+                    @click="stopAllOutboundsSpeedTest()"
+                >
+                    {{ i18n "pages.xray.outboundSub.stopTest" }}
+                </a-button>
+                <a-button-group>
+                    <a-button icon="sync" @click="refreshOutboundTraffic()"
+                        :loading="refreshing"></a-button>
+                    <a-popconfirm placement="topRight"
+                        @confirm="resetOutboundTraffic(-1)"
+                        title='{{ i18n "pages.inbounds.resetTrafficContent"}}'
+                        :overlay-class-name="themeSwitcher.currentTheme"
+                        ok-text='{{ i18n "reset"}}'
+                        cancel-text='{{ i18n "cancel"}}'>
+                        <a-icon slot="icon" type="question-circle-o"
+                            :style="{ color: themeSwitcher.isDarkTheme ? '#008771' : '#008771' }"></a-icon>
+                        <a-button icon="retweet"></a-button>
+                    </a-popconfirm>
+                </a-button-group>
+            </a-space>
         </a-col>
     </a-row>
+    <div v-if="outboundSpeedBatch.running || outboundSpeedBatch.total > 0">
+        <div :style="{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', marginBottom: '4px', flexWrap: 'wrap', gap: '6px' }">
+            <span>
+                <a-tag :color="outboundSpeedBatch.running ? 'processing' : 'blue'">
+                    [[ outboundSpeedBatch.running ? '{{ i18n "pages.xray.outboundSub.runningBg" }}' : '{{ i18n "pages.xray.outboundSub.lastRun" }}' ]]
+                    · [[ outboundSpeedBatch.speedMb || outboundSpeedMb ]]MB
+                </a-tag>
+                [[ outboundSpeedBatch.completed ]] / [[ outboundSpeedBatch.total ]]
+                <span v-if="outboundSpeedBatch.currentTag" :style="{ marginInlineStart: '6px', opacity: 0.78 }">
+                    ([[ outboundSpeedBatch.currentTag ]])
+                </span>
+            </span>
+            <span>
+                <a-tag color="green">OK: [[ outboundSpeedBatch.passed ]]</a-tag>
+                <a-tag color="red">Fail: [[ outboundSpeedBatch.failed ]]</a-tag>
+            </span>
+        </div>
+        <a-progress
+            :percent="outboundSpeedBatch.total > 0 ? Math.round((outboundSpeedBatch.completed / outboundSpeedBatch.total) * 100) : 0"
+            :status="outboundSpeedBatch.running ? 'active' : 'normal'"
+            size="small"
+        ></a-progress>
+    </div>
     <a-table :columns="outboundColumns" bordered :row-key="r => r.key"
         :data-source="outboundData"
         :scroll="isMobile ? {} : { x: 800 }" :pagination="false"
@@ -133,18 +185,51 @@
                 ]]</a-tag>
         </template>
         <template slot="test" slot-scope="text, outbound, index">
-            <a-tooltip>
-                <template slot="title">{{ i18n "pages.xray.outbound.test"
-                    }}</template>
-                <a-button
-                    type="primary"
-                    shape="circle"
-                    icon="thunderbolt"
-                    :loading="outboundTestStates[index] && outboundTestStates[index].testing"
-                    @click="testOutbound(index)"
-                    :disabled="(outbound.protocol === 'blackhole' || outbound.tag === 'blocked') || (outboundTestStates[index] && outboundTestStates[index].testing)">
-                </a-button>
+            <a-space size="small">
+                <a-tooltip>
+                    <template slot="title">{{ i18n "pages.xray.outbound.test" }}</template>
+                    <a-button
+                        type="primary"
+                        shape="circle"
+                        icon="thunderbolt"
+                        :loading="outboundTestStates[index] && outboundTestStates[index].testing"
+                        @click="testOutbound(index)"
+                        :disabled="(outbound.protocol === 'blackhole' || outbound.tag === 'blocked') || (outboundTestStates[index] && outboundTestStates[index].testing)">
+                    </a-button>
+                </a-tooltip>
+                <a-tooltip>
+                    <template slot="title">{{ i18n "pages.xray.outboundSub.speedTest" }}</template>
+                    <a-button
+                        type="default"
+                        shape="circle"
+                        icon="dashboard"
+                        :loading="(outboundSpeedStates[outbound.tag] && outboundSpeedStates[outbound.tag].testing) || (outboundSpeedBatch.running && outboundSpeedBatch.currentTag === outbound.tag)"
+                        @click="testOutboundSpeed(index)"
+                        :disabled="(outbound.protocol === 'blackhole' || outbound.tag === 'blocked') || outboundSpeedBatch.running || (outboundSpeedStates[outbound.tag] && outboundSpeedStates[outbound.tag].testing)">
+                    </a-button>
+                </a-tooltip>
+            </a-space>
+        </template>
+        <template slot="speedResult" slot-scope="text, outbound">
+            <span v-if="(outboundSpeedStates[outbound.tag] && outboundSpeedStates[outbound.tag].testing) || (outboundSpeedBatch.running && outboundSpeedBatch.currentTag === outbound.tag)">
+                <a-icon type="loading" />
+            </span>
+            <template v-else-if="outboundSpeedStates[outbound.tag] && (outboundSpeedStates[outbound.tag].downloadMbps > 0 || outboundSpeedStates[outbound.tag].uploadMbps > 0)">
+                <div :style="{ display: 'flex', flexDirection: 'column', gap: '2px', alignItems: 'center' }">
+                    <a-tag v-if="outboundSpeedStates[outbound.tag].downloadMbps > 0" :color="outboundSpeedStates[outbound.tag].downloadMbps >= 30 ? 'green' : (outboundSpeedStates[outbound.tag].downloadMbps >= 8 ? 'blue' : 'orange')" style="margin: 0;">
+                        ↓ [[ outboundSpeedStates[outbound.tag].downloadMbps ]] Mbps
+                    </a-tag>
+                    <a-tag v-else-if="outboundSpeedStates[outbound.tag].downloadMbps < 0" color="red" style="margin: 0;">↓ Fail</a-tag>
+                    <a-tag v-if="outboundSpeedStates[outbound.tag].uploadMbps > 0" :color="outboundSpeedStates[outbound.tag].uploadMbps >= 15 ? 'cyan' : 'geekblue'" style="margin: 0;">
+                        ↑ [[ outboundSpeedStates[outbound.tag].uploadMbps ]] Mbps
+                    </a-tag>
+                    <a-tag v-else-if="outboundSpeedStates[outbound.tag].uploadMbps < 0" color="red" style="margin: 0;">↑ Fail</a-tag>
+                </div>
+            </template>
+            <a-tooltip v-else-if="outboundSpeedStates[outbound.tag] && outboundSpeedStates[outbound.tag].error" :title="outboundSpeedStates[outbound.tag].error">
+                <a-tag color="red">Fail</a-tag>
             </a-tooltip>
+            <span v-else>-</span>
         </template>
         <template slot="testResult" slot-scope="text, outbound, index">
             <div
