@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.9.27 — 2026-12-08
+
+### ✨ New: Update & Geofile Download Proxy via Xray Outbound
+- **Settings & UI (`entity.go`, `setting.go`, `setting.js`, `general.html`, `settings.html`, `controller/setting.go`):** Added `panelUpdateProxyOutbound` setting, `GET /panel/setting/updateProxyOutbounds` endpoint, and a searchable dropdown in **Panel Settings → General** listing configured Xray/SSH/VPN outbounds (or `Direct (No Proxy)`).
+- **Proxy HTTP Client & Routing (`outbound.go`, `panelupdate.go`, `panelupload.go`, `geofile.go`):** Added `NewUpdateHTTPClient` spinning up an isolated temporary Xray SOCKS5 instance for the chosen outbound (supporting `dialerProxy` chains and SSH/VPN tunnels) across `CheckPanelUpdate`, `DownloadPanelBinary`, `StagePanelBinaryFromURL`, and `downloadGeofile`, with unit tests in `panelupdate_test.go`.
+
 ## v1.9.26 — 2026-12-08
 
 ### ✨ New: Responsive Subscription Page Themes (`modern` & `aurora`)
