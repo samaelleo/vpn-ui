@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.9.26 — 2026-12-08
+
+### ✨ New: Responsive Subscription Page Themes (`modern` & `aurora`)
+- **Theme Selector & Live Switching (`entity.go`, `setting.go`, `general.html`, `subController.go`):** Added `subPageTheme` (`classic`, `modern`, `aurora`) in Panel Settings → Subscription → Information (plus optional `?theme=` query preview), preserving `subpage.html` untouched as Classic and reading `subPageTheme`/`subTitle`/`subSupportUrl`/`subAnnounce` live.
+- **Templates & Visual Metrics (`subpage_modern.html`, `subpage_aurora.html`, `subscription.js`):** Added two responsive templates featuring animated SVG remaining/used quota ring gauge, Download/Upload share bars, remaining days/hours countdown (supporting start-after-first-use accounts), QR switcher (`v-show` canvases), quick app import buttons, searchable individual config cards, config file downloads, and SmartDNS gateway controls.
+
+### 🐛 Fixes (Outbounds Table Layout)
+- **Column Widths & Wrapping (`xray.html`, `outbounds.html`):** Widened Outbounds columns and enabled tag wrapping so the `Traffic` pill never overlaps `Test Result`.
+
 ## v1.9.25 — 2026-12-08
 
 ### ✨ New: Single & Background Batch Speed Test in Xray Outbounds Tab
