@@ -136,13 +136,25 @@
           <a-select-option value="untested">{{ i18n "pages.xray.outboundSub.statusUntested" }}</a-select-option>
         </a-select>
       </a-col>
-      <a-col :xs="12" :sm="6" :lg="6">
+      <a-col :xs="12" :sm="6" :lg="4">
         <a-input
           v-model.trim="subTestUrlInput"
           placeholder="https://www.google.com/generate_204"
           addon-before="URL"
           allow-clear
         ></a-input>
+      </a-col>
+      <a-col :xs="12" :sm="6" :lg="2">
+        <a-select
+          v-model.number="subSpeedMb"
+          :style="{ width: '100%' }"
+          :dropdown-class-name="themeSwitcher.currentTheme"
+        >
+          <a-select-option :value="5">5 MB</a-select-option>
+          <a-select-option :value="15">15 MB</a-select-option>
+          <a-select-option :value="30">30 MB</a-select-option>
+          <a-select-option :value="50">50 MB</a-select-option>
+        </a-select>
       </a-col>
     </a-row>
 
@@ -163,6 +175,14 @@
           @click="startSubBatchTest('urltest')"
         >
           {{ i18n "pages.xray.outboundSub.urlTest" }} ([[ filteredSubNodes.length ]])
+        </a-button>
+        <a-button
+          type="default"
+          icon="dashboard"
+          :disabled="subTestStatus.running || filteredSubNodes.length === 0"
+          @click="startSubBatchTest('speed')"
+        >
+          {{ i18n "pages.xray.outboundSub.speedTest" }} ([[ filteredSubNodes.length ]])
         </a-button>
         <a-button
           v-if="subTestStatus.running"
@@ -193,7 +213,7 @@
         <span>
           <a-tag :color="subTestStatus.running ? 'processing' : 'blue'">
             [[ subTestStatus.running ? '{{ i18n "pages.xray.outboundSub.runningBg" }}' : '{{ i18n "pages.xray.outboundSub.lastRun" }}' ]]
-            · [[ subTestStatus.mode === 'urltest' ? 'URL Test' : 'Check / Scan' ]]
+            · [[ subTestStatus.mode === 'urltest' ? 'URL Test' : (subTestStatus.mode === 'speed' ? ('Speed Test · ' + (subTestStatus.speedMb || subSpeedMb) + 'MB') : 'Check / Scan') ]]
           </a-tag>
           [[ subTestStatus.completed ]] / [[ subTestStatus.total ]]
         </span>
@@ -284,6 +304,26 @@
       <span v-else style="opacity: 0.45;">—</span>
     </template>
 
+    <template slot="speed" slot-scope="text, record">
+      <a-spin v-if="subNodeTesting[record.id] === 'speed'" size="small"></a-spin>
+      <template v-else-if="record.downloadMbps > 0 || record.uploadMbps > 0">
+        <div :style="{ display: 'flex', flexDirection: 'column', gap: '2px', alignItems: 'center' }">
+          <a-tag v-if="record.downloadMbps > 0" :color="record.downloadMbps >= 30 ? 'green' : (record.downloadMbps >= 8 ? 'blue' : 'orange')" style="margin: 0;">
+            ↓ [[ record.downloadMbps ]] Mbps
+          </a-tag>
+          <a-tag v-else-if="record.downloadMbps < 0" color="red" style="margin: 0;">↓ Fail</a-tag>
+          <a-tag v-if="record.uploadMbps > 0" :color="record.uploadMbps >= 15 ? 'cyan' : 'geekblue'" style="margin: 0;">
+            ↑ [[ record.uploadMbps ]] Mbps
+          </a-tag>
+          <a-tag v-else-if="record.uploadMbps < 0" color="red" style="margin: 0;">↑ Fail</a-tag>
+        </div>
+      </template>
+      <a-tooltip v-else-if="record.downloadMbps < 0 || record.uploadMbps < 0" :title="record.lastError || 'Failed'">
+        <a-tag color="red">Fail</a-tag>
+      </a-tooltip>
+      <span v-else style="opacity: 0.45;">—</span>
+    </template>
+
     <template slot="actions" slot-scope="text, record">
       <a-space size="small">
         <a-tooltip title='{{ i18n "pages.xray.outboundSub.checkScan" }}'>
@@ -302,6 +342,15 @@
             :loading="subNodeTesting[record.id] === 'urltest'"
             :disabled="Boolean(subNodeTesting[record.id])"
             @click="testSingleSubNode(record, 'urltest')"
+          ></a-button>
+        </a-tooltip>
+        <a-tooltip title='{{ i18n "pages.xray.outboundSub.speedTest" }}'>
+          <a-button
+            size="small"
+            icon="dashboard"
+            :loading="subNodeTesting[record.id] === 'speed'"
+            :disabled="Boolean(subNodeTesting[record.id])"
+            @click="testSingleSubNode(record, 'speed')"
           ></a-button>
         </a-tooltip>
         <a-tooltip v-if="subNodeExistingTag(record)" :title="subNodeExistingTag(record)">

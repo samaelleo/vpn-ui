@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/url"
@@ -22,12 +23,19 @@ import (
 )
 
 const (
-	subTestModeScan     = "scan"
-	subTestModeUrlTest  = "urltest"
-	subFetchMaxBytes    = 10 << 20 // 10 MiB
-	subBatchChunkSize   = 25
-	subBatchWorkers     = 8
-	defaultSubTestURL   = "https://www.google.com/generate_204"
+	subTestModeScan        = "scan"
+	subTestModeUrlTest     = "urltest"
+	subTestModeSpeed       = "speed"
+	subFetchMaxBytes       = 10 << 20 // 10 MiB
+	subBatchChunkSize      = 25
+	subSpeedBatchChunkSize = 10
+	subBatchWorkers        = 8
+	defaultSubTestURL      = "https://www.google.com/generate_204"
+	defaultSpeedTestMB     = 30
+	maxSpeedTestMB         = 100
+	speedTestMaxPhaseTime  = 12 * time.Second
+	defaultSpeedDownloadFn = "https://speed.cloudflare.com/__down?bytes=%d"
+	defaultSpeedUploadURL  = "https://speed.cloudflare.com/__up"
 )
 
 type OutboundSubSummary struct {
@@ -43,6 +51,7 @@ type OutboundSubTestStatus struct {
 	SubId      int    `json:"subId"`
 	Mode       string `json:"mode"`
 	TestUrl    string `json:"testUrl"`
+	SpeedMb    int    `json:"speedMb"`
 	Total      int    `json:"total"`
 	Completed  int    `json:"completed"`
 	Passed     int    `json:"passed"`
@@ -139,6 +148,8 @@ func buildNodesFromRawBody(subId int, body string, existingByFP map[string]model
 			node.ScanDelay = prev.ScanDelay
 			node.UrlTestDelay = prev.UrlTestDelay
 			node.UrlTestCode = prev.UrlTestCode
+			node.DownloadMbps = prev.DownloadMbps
+			node.UploadMbps = prev.UploadMbps
 			node.LastError = prev.LastError
 			node.LastCheckedAt = prev.LastCheckedAt
 		}
@@ -170,9 +181,9 @@ func (s *OutboundSubService) ListSubscriptions() ([]OutboundSubSummary, error) {
 		}
 		passed, failed := 0, 0
 		for _, n := range nodes {
-			if n.ScanDelay > 0 || n.UrlTestDelay > 0 {
+			if n.ScanDelay > 0 || n.UrlTestDelay > 0 || n.DownloadMbps > 0 || n.UploadMbps > 0 {
 				passed++
-			} else if n.ScanDelay < 0 || n.UrlTestDelay < 0 {
+			} else if n.ScanDelay < 0 || n.UrlTestDelay < 0 || n.DownloadMbps < 0 || n.UploadMbps < 0 {
 				failed++
 			}
 		}
@@ -388,14 +399,19 @@ func (s *OutboundSubService) StopTestJob() OutboundSubTestStatus {
 	return st
 }
 
-// StartTestJob launches a background batched check/scan or URL test across either
-// specific nodeIds (for filtered UI testing) or all nodes in subId.
-func (s *OutboundSubService) StartTestJob(subId int, nodeIds []int, mode, testURL string) (OutboundSubTestStatus, error) {
+// StartTestJob launches a background batched check/scan, URL test, or speed test
+// across either specific nodeIds (for filtered UI testing) or all nodes in subId.
+func (s *OutboundSubService) StartTestJob(subId int, nodeIds []int, mode, testURL string, speedMB ...int) (OutboundSubTestStatus, error) {
 	mode = normalizeSubTestMode(mode)
-	resolvedURL, err := resolveSubTestURL(testURL)
-	if err != nil {
-		return OutboundSubTestStatus{}, err
+	resolvedURL := ""
+	if mode == subTestModeUrlTest {
+		var err error
+		resolvedURL, err = resolveSubTestURL(testURL)
+		if err != nil {
+			return OutboundSubTestStatus{}, err
+		}
 	}
+	reqSpeedMB := normalizeSpeedMB(firstIntOrZero(speedMB))
 
 	nodes, err := loadNodesForTest(subId, nodeIds)
 	if err != nil {
@@ -417,24 +433,30 @@ func (s *OutboundSubService) StartTestJob(subId int, nodeIds []int, mode, testUR
 		SubId:     subId,
 		Mode:      mode,
 		TestUrl:   resolvedURL,
+		SpeedMb:   reqSpeedMB,
 		Total:     len(nodes),
 		StartedAt: time.Now().UnixMilli(),
 	}
 	st := subTestRunner.status
 	subTestRunner.mu.Unlock()
 
-	go s.runBatchJob(ctx, nodes, mode, resolvedURL)
+	go s.runBatchJob(ctx, nodes, mode, resolvedURL, reqSpeedMB)
 	return st, nil
 }
 
-// TestSingleNode synchronously runs either "scan" or "urltest" on one saved node and
-// persists its updated metrics to SQLite.
-func (s *OutboundSubService) TestSingleNode(nodeId int, mode, testURL string) (*model.OutboundSubNode, error) {
+// TestSingleNode synchronously runs "scan", "urltest", or "speed" on one saved
+// node and persists its updated metrics to SQLite.
+func (s *OutboundSubService) TestSingleNode(nodeId int, mode, testURL string, speedMB ...int) (*model.OutboundSubNode, error) {
 	mode = normalizeSubTestMode(mode)
-	resolvedURL, err := resolveSubTestURL(testURL)
-	if err != nil {
-		return nil, err
+	resolvedURL := ""
+	if mode == subTestModeUrlTest {
+		var err error
+		resolvedURL, err = resolveSubTestURL(testURL)
+		if err != nil {
+			return nil, err
+		}
 	}
+	reqSpeedMB := normalizeSpeedMB(firstIntOrZero(speedMB))
 
 	db := database.GetDB()
 	var node model.OutboundSubNode
@@ -442,17 +464,36 @@ func (s *OutboundSubService) TestSingleNode(nodeId int, mode, testURL string) (*
 		return nil, fmt.Errorf("config node %d not found", nodeId)
 	}
 
-	updated := s.runNodeSliceChunk(context.Background(), []model.OutboundSubNode{node}, mode, resolvedURL)
+	updated := s.runNodeSliceChunk(context.Background(), []model.OutboundSubNode{node}, mode, resolvedURL, reqSpeedMB, nil)
 	if len(updated) == 0 {
 		return &node, nil
 	}
 	return &updated[0], nil
 }
 
+func firstIntOrZero(vals []int) int {
+	if len(vals) > 0 {
+		return vals[0]
+	}
+	return 0
+}
+
+func normalizeSpeedMB(mb int) int {
+	if mb <= 0 {
+		return defaultSpeedTestMB
+	}
+	if mb > maxSpeedTestMB {
+		return maxSpeedTestMB
+	}
+	return mb
+}
+
 func normalizeSubTestMode(mode string) string {
 	switch strings.ToLower(strings.TrimSpace(mode)) {
 	case subTestModeUrlTest, "url", "url-test":
 		return subTestModeUrlTest
+	case subTestModeSpeed, "speedtest", "speed-test":
+		return subTestModeSpeed
 	default:
 		return subTestModeScan
 	}
@@ -487,7 +528,20 @@ func loadNodesForTest(subId int, nodeIds []int) ([]model.OutboundSubNode, error)
 	return nodes, nil
 }
 
-func (s *OutboundSubService) runBatchJob(ctx context.Context, nodes []model.OutboundSubNode, mode, testURL string) {
+func isNodeModePass(res model.OutboundSubNode, mode string) bool {
+	switch mode {
+	case subTestModeScan:
+		return res.ScanDelay > 0
+	case subTestModeUrlTest:
+		return res.UrlTestDelay > 0
+	case subTestModeSpeed:
+		return res.DownloadMbps > 0 && res.UploadMbps > 0
+	default:
+		return false
+	}
+}
+
+func (s *OutboundSubService) runBatchJob(ctx context.Context, nodes []model.OutboundSubNode, mode, testURL string, speedMB int) {
 	defer func() {
 		subTestRunner.mu.Lock()
 		subTestRunner.status.Running = false
@@ -496,26 +550,31 @@ func (s *OutboundSubService) runBatchJob(ctx context.Context, nodes []model.Outb
 		subTestRunner.mu.Unlock()
 	}()
 
-	for start := 0; start < len(nodes); start += subBatchChunkSize {
+	chunkSize := subBatchChunkSize
+	if mode == subTestModeSpeed {
+		chunkSize = subSpeedBatchChunkSize
+	}
+
+	recordProgress := func(res model.OutboundSubNode) {
+		subTestRunner.mu.Lock()
+		subTestRunner.status.Completed++
+		if isNodeModePass(res, mode) {
+			subTestRunner.status.Passed++
+		} else {
+			subTestRunner.status.Failed++
+		}
+		subTestRunner.mu.Unlock()
+	}
+
+	for start := 0; start < len(nodes); start += chunkSize {
 		if ctx.Err() != nil {
 			return
 		}
-		end := start + subBatchChunkSize
+		end := start + chunkSize
 		if end > len(nodes) {
 			end = len(nodes)
 		}
-		results := s.runNodeSliceChunk(ctx, nodes[start:end], mode, testURL)
-		for _, res := range results {
-			subTestRunner.mu.Lock()
-			subTestRunner.status.Completed++
-			ok := (mode == subTestModeScan && res.ScanDelay > 0) || (mode == subTestModeUrlTest && res.UrlTestDelay > 0)
-			if ok {
-				subTestRunner.status.Passed++
-			} else {
-				subTestRunner.status.Failed++
-			}
-			subTestRunner.mu.Unlock()
-		}
+		s.runNodeSliceChunk(ctx, nodes[start:end], mode, testURL, speedMB, recordProgress)
 	}
 }
 
@@ -598,35 +657,35 @@ func buildBatchTestXrayConfig(nodes []model.OutboundSubNode, ports []int) (*xray
 	}, nil
 }
 
-func (s *OutboundSubService) runNodeSliceChunk(ctx context.Context, chunk []model.OutboundSubNode, mode, testURL string) []model.OutboundSubNode {
+func (s *OutboundSubService) runNodeSliceChunk(ctx context.Context, chunk []model.OutboundSubNode, mode, testURL string, speedMB int, onProgress func(model.OutboundSubNode)) []model.OutboundSubNode {
 	if len(chunk) == 0 || ctx.Err() != nil {
 		return nil
 	}
 
 	ports, err := allocateBatchPorts(len(chunk))
 	if err != nil {
-		return s.markChunkError(chunk, mode, fmt.Sprintf("allocate test ports: %v", err))
+		return s.markChunkError(chunk, mode, fmt.Sprintf("allocate test ports: %v", err), onProgress)
 	}
 
 	cfg, err := buildBatchTestXrayConfig(chunk, ports)
 	if err != nil {
 		if len(chunk) == 1 {
-			return s.markChunkError(chunk, mode, err.Error())
+			return s.markChunkError(chunk, mode, err.Error(), onProgress)
 		}
-		return s.bisectChunk(ctx, chunk, mode, testURL)
+		return s.bisectChunk(ctx, chunk, mode, testURL, speedMB, onProgress)
 	}
 
 	cfgPath, err := createTestConfigPath()
 	if err != nil {
-		return s.markChunkError(chunk, mode, fmt.Sprintf("create test config: %v", err))
+		return s.markChunkError(chunk, mode, fmt.Sprintf("create test config: %v", err), onProgress)
 	}
 	proc := xray.NewTestProcess(cfg, cfgPath)
 	if err := proc.Start(); err != nil {
 		_ = os.Remove(cfgPath)
 		if len(chunk) == 1 {
-			return s.markChunkError(chunk, mode, fmt.Sprintf("start xray: %v", err))
+			return s.markChunkError(chunk, mode, fmt.Sprintf("start xray: %v", err), onProgress)
 		}
-		return s.bisectChunk(ctx, chunk, mode, testURL)
+		return s.bisectChunk(ctx, chunk, mode, testURL, speedMB, onProgress)
 	}
 
 	portErr := waitForPort(ports[0], 3*time.Second)
@@ -640,9 +699,9 @@ func (s *OutboundSubService) runNodeSliceChunk(ctx context.Context, chunk []mode
 		}
 		_ = os.Remove(cfgPath)
 		if len(chunk) == 1 {
-			return s.markChunkError(chunk, mode, errMsg)
+			return s.markChunkError(chunk, mode, errMsg, onProgress)
 		}
-		return s.bisectChunk(ctx, chunk, mode, testURL)
+		return s.bisectChunk(ctx, chunk, mode, testURL, speedMB, onProgress)
 	}
 
 	out := make([]model.OutboundSubNode, len(chunk))
@@ -652,6 +711,10 @@ func (s *OutboundSubService) runNodeSliceChunk(ctx context.Context, chunk []mode
 	jobs := make(chan int, len(chunk))
 	var wg sync.WaitGroup
 	workers := subBatchWorkers
+	if mode == subTestModeSpeed {
+		// Run speed tests sequentially so each node utilizes the full link bandwidth.
+		workers = 1
+	}
 	if workers > len(chunk) {
 		workers = len(chunk)
 	}
@@ -664,8 +727,11 @@ func (s *OutboundSubService) runNodeSliceChunk(ctx context.Context, chunk []mode
 				if ctx.Err() != nil {
 					continue
 				}
-				probeAndPersistNode(ctx, &out[idx], ports[idx], mode, testURL)
+				probeAndPersistNode(ctx, &out[idx], ports[idx], mode, testURL, speedMB)
 				probed[idx] = true
+				if onProgress != nil {
+					onProgress(out[idx])
+				}
 			}
 		}()
 	}
@@ -693,33 +759,40 @@ func (s *OutboundSubService) runNodeSliceChunk(ctx context.Context, chunk []mode
 	return out
 }
 
-func (s *OutboundSubService) bisectChunk(ctx context.Context, chunk []model.OutboundSubNode, mode, testURL string) []model.OutboundSubNode {
+func (s *OutboundSubService) bisectChunk(ctx context.Context, chunk []model.OutboundSubNode, mode, testURL string, speedMB int, onProgress func(model.OutboundSubNode)) []model.OutboundSubNode {
 	if len(chunk) <= 1 || ctx.Err() != nil {
 		return nil
 	}
 	mid := len(chunk) / 2
-	left := s.runNodeSliceChunk(ctx, chunk[:mid], mode, testURL)
+	left := s.runNodeSliceChunk(ctx, chunk[:mid], mode, testURL, speedMB, onProgress)
 	if ctx.Err() != nil {
 		return left
 	}
-	right := s.runNodeSliceChunk(ctx, chunk[mid:], mode, testURL)
+	right := s.runNodeSliceChunk(ctx, chunk[mid:], mode, testURL, speedMB, onProgress)
 	return append(left, right...)
 }
 
-func (s *OutboundSubService) markChunkError(chunk []model.OutboundSubNode, mode, errMsg string) []model.OutboundSubNode {
+func (s *OutboundSubService) markChunkError(chunk []model.OutboundSubNode, mode, errMsg string, onProgress func(model.OutboundSubNode)) []model.OutboundSubNode {
 	now := time.Now().UnixMilli()
 	out := make([]model.OutboundSubNode, len(chunk))
 	for i, n := range chunk {
 		n.LastError = errMsg
 		n.LastCheckedAt = now
-		if mode == subTestModeScan {
+		switch mode {
+		case subTestModeScan:
 			n.ScanDelay = -1
-		} else {
+		case subTestModeSpeed:
+			n.DownloadMbps = -1
+			n.UploadMbps = -1
+		default:
 			n.UrlTestDelay = -1
 			n.UrlTestCode = 0
 		}
 		persistNodeResult(&n, mode)
 		out[i] = n
+		if onProgress != nil {
+			onProgress(n)
+		}
 	}
 	return out
 }
@@ -737,14 +810,15 @@ func newSocksHTTPClient(proxyPort int, timeout time.Duration) (*http.Client, err
 				Timeout:   5 * time.Second,
 				KeepAlive: 15 * time.Second,
 			}).DialContext,
-			MaxIdleConns:       2,
-			IdleConnTimeout:    10 * time.Second,
-			DisableCompression: true,
+			ResponseHeaderTimeout: 10 * time.Second,
+			MaxIdleConns:          2,
+			IdleConnTimeout:       15 * time.Second,
+			DisableCompression:    true,
 		},
 	}, nil
 }
 
-func probeAndPersistNode(ctx context.Context, node *model.OutboundSubNode, proxyPort int, mode, testURL string) {
+func probeAndPersistNode(ctx context.Context, node *model.OutboundSubNode, proxyPort int, mode, testURL string, speedMB int) {
 	now := time.Now().UnixMilli()
 	node.LastCheckedAt = now
 
@@ -786,6 +860,33 @@ func probeAndPersistNode(ctx context.Context, node *model.OutboundSubNode, proxy
 			node.Asn = meta.Asn
 		} else if exitInfo.CountryCode != "" {
 			node.CountryCode = exitInfo.CountryCode
+		}
+		persistNodeResult(node, mode)
+		return
+	}
+
+	if mode == subTestModeSpeed {
+		// Keep client Timeout unset because body transfers are bounded explicitly by
+		// ResponseHeaderTimeout (10s) and speedTestMaxPhaseTime per phase.
+		client, err := newSocksHTTPClient(proxyPort, 0)
+		if err != nil {
+			node.DownloadMbps = -1
+			node.UploadMbps = -1
+			node.LastError = err.Error()
+			persistNodeResult(node, mode)
+			return
+		}
+		defer client.CloseIdleConnections()
+
+		maxBytes := int64(normalizeSpeedMB(speedMB)) << 20
+		dlURL := fmt.Sprintf(defaultSpeedDownloadFn, maxBytes)
+		dlMbps, ulMbps, speedErr := runProxySpeedProbe(ctx, client, dlURL, defaultSpeedUploadURL, maxBytes)
+		node.DownloadMbps = dlMbps
+		node.UploadMbps = ulMbps
+		if speedErr != nil {
+			node.LastError = speedErr.Error()
+		} else {
+			node.LastError = ""
 		}
 		persistNodeResult(node, mode)
 		return
@@ -905,6 +1006,179 @@ func runContextURLTest(ctx context.Context, client *http.Client, testURL string)
 	return delay, resp.StatusCode, nil
 }
 
+func calcMbps(totalBytes int64, elapsed time.Duration) float64 {
+	if totalBytes <= 0 {
+		return -1
+	}
+	secs := elapsed.Seconds()
+	if secs <= 0.001 {
+		secs = 0.001
+	}
+	mbps := (float64(totalBytes) * 8.0) / secs / 1_000_000.0
+	rounded := math.Round(mbps*100) / 100
+	if rounded < 0.01 {
+		return 0.01
+	}
+	return rounded
+}
+
+func measureDownloadMbps(ctx context.Context, client *http.Client, downloadURL string, maxBytes int64) (float64, error) {
+	phaseCtx, cancel := context.WithTimeout(ctx, speedTestMaxPhaseTime+10*time.Second)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(phaseCtx, http.MethodGet, downloadURL, nil)
+	if err != nil {
+		return -1, err
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return -1, fmt.Errorf("download failed: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusPartialContent {
+		return -1, fmt.Errorf("download HTTP %d", resp.StatusCode)
+	}
+
+	buf := make([]byte, 32*1024)
+	var firstBytes int64
+	n0, err0 := resp.Body.Read(buf)
+	if n0 > 0 {
+		firstBytes = int64(n0)
+	}
+	if err0 != nil && err0 != io.EOF {
+		if firstBytes > 0 {
+			return calcMbps(firstBytes, 10*time.Millisecond), nil
+		}
+		return -1, fmt.Errorf("download read: %w", err0)
+	}
+
+	// Exclude handshake/TTFB by timing from immediately after the first chunk.
+	bodyStart := time.Now()
+	totalBytes := firstBytes
+	timedBytes := int64(0)
+	if err0 != io.EOF {
+		for totalBytes < maxBytes {
+			if ctx.Err() != nil {
+				return -1, ctx.Err()
+			}
+			if time.Since(bodyStart) >= speedTestMaxPhaseTime {
+				break
+			}
+			toRead := len(buf)
+			if rem := maxBytes - totalBytes; rem < int64(toRead) {
+				toRead = int(rem)
+			}
+			n, rerr := resp.Body.Read(buf[:toRead])
+			if n > 0 {
+				totalBytes += int64(n)
+				timedBytes += int64(n)
+			}
+			if rerr == io.EOF {
+				break
+			}
+			if rerr != nil {
+				if timedBytes > 0 {
+					return calcMbps(timedBytes, time.Since(bodyStart)), nil
+				}
+				return -1, fmt.Errorf("download stream: %w", rerr)
+			}
+		}
+	}
+
+	elapsed := time.Since(bodyStart)
+	if timedBytes > 0 {
+		return calcMbps(timedBytes, elapsed), nil
+	}
+	if totalBytes > 0 {
+		return calcMbps(totalBytes, 10*time.Millisecond), nil
+	}
+	return -1, errors.New("download returned 0 bytes")
+}
+
+type boundedUploadReader struct {
+	ctx       context.Context
+	remaining int64
+	deadline  time.Time
+	started   bool
+	startTime time.Time
+	bytesSent int64
+}
+
+func (r *boundedUploadReader) Read(p []byte) (int, error) {
+	if r.ctx.Err() != nil {
+		return 0, r.ctx.Err()
+	}
+	if !r.started {
+		r.started = true
+		r.startTime = time.Now()
+		r.deadline = r.startTime.Add(speedTestMaxPhaseTime)
+	}
+	if r.remaining <= 0 || time.Now().After(r.deadline) {
+		return 0, io.EOF
+	}
+	n := len(p)
+	if int64(n) > r.remaining {
+		n = int(r.remaining)
+	}
+	for i := 0; i < n; i++ {
+		p[i] = '0'
+	}
+	r.remaining -= int64(n)
+	r.bytesSent += int64(n)
+	return n, nil
+}
+
+func measureUploadMbps(ctx context.Context, client *http.Client, uploadURL string, maxBytes int64) (float64, error) {
+	phaseCtx, cancel := context.WithTimeout(ctx, speedTestMaxPhaseTime+10*time.Second)
+	defer cancel()
+
+	reader := &boundedUploadReader{
+		ctx:       phaseCtx,
+		remaining: maxBytes,
+	}
+	req, err := http.NewRequestWithContext(phaseCtx, http.MethodPost, uploadURL, reader)
+	if err != nil {
+		return -1, err
+	}
+	req.Header.Set("Content-Type", "application/octet-stream")
+	// Leave ContentLength = -1 so chunked upload completes cleanly with HTTP 200 if stopped at speedTestMaxPhaseTime.
+
+	resp, err := client.Do(req)
+	doneAt := time.Now()
+	if err != nil {
+		return -1, fmt.Errorf("upload failed: %w", err)
+	}
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4<<10))
+	resp.Body.Close()
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return -1, fmt.Errorf("upload HTTP %d", resp.StatusCode)
+	}
+	if !reader.started || reader.bytesSent <= 0 {
+		return -1, errors.New("upload sent 0 bytes")
+	}
+	return calcMbps(reader.bytesSent, doneAt.Sub(reader.startTime)), nil
+}
+
+func runProxySpeedProbe(ctx context.Context, client *http.Client, downloadURL, uploadURL string, maxBytes int64) (float64, float64, error) {
+	dlMbps, dlErr := measureDownloadMbps(ctx, client, downloadURL, maxBytes)
+	if ctx.Err() != nil {
+		return -1, -1, ctx.Err()
+	}
+	ulMbps, ulErr := measureUploadMbps(ctx, client, uploadURL, maxBytes)
+
+	if dlErr != nil && ulErr != nil {
+		return -1, -1, dlErr
+	}
+	if dlErr != nil {
+		return -1, ulMbps, dlErr
+	}
+	if ulErr != nil {
+		return dlMbps, -1, ulErr
+	}
+	return dlMbps, ulMbps, nil
+}
+
 func persistNodeResult(node *model.OutboundSubNode, mode string) {
 	db := database.GetDB()
 	if db == nil {
@@ -914,13 +1188,17 @@ func persistNodeResult(node *model.OutboundSubNode, mode string) {
 		"last_error":      node.LastError,
 		"last_checked_at": node.LastCheckedAt,
 	}
-	if mode == subTestModeScan {
+	switch mode {
+	case subTestModeScan:
 		updates["scan_delay"] = node.ScanDelay
 		updates["exit_ip"] = node.ExitIP
 		updates["country_code"] = node.CountryCode
 		updates["datacenter"] = node.Datacenter
 		updates["asn"] = node.Asn
-	} else {
+	case subTestModeSpeed:
+		updates["download_mbps"] = node.DownloadMbps
+		updates["upload_mbps"] = node.UploadMbps
+	default:
 		updates["url_test_delay"] = node.UrlTestDelay
 		updates["url_test_code"] = node.UrlTestCode
 	}

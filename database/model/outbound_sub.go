@@ -30,9 +30,11 @@ type OutboundSubNode struct {
 	CountryCode   string `json:"countryCode"`
 	Datacenter    string `json:"datacenter"`
 	Asn           string `json:"asn"`
-	ScanDelay     int64  `json:"scanDelay"`    // ms from Check/Scan (-1 = failed, 0 = untested)
-	UrlTestDelay  int64  `json:"urlTestDelay"` // ms from URL Test (-1 = failed, 0 = untested)
-	UrlTestCode   int    `json:"urlTestCode"`
-	LastError     string `json:"lastError"`
-	LastCheckedAt int64  `json:"lastCheckedAt"`
+	ScanDelay     int64   `json:"scanDelay"`    // ms from Check/Scan (-1 = failed, 0 = untested)
+	UrlTestDelay  int64   `json:"urlTestDelay"` // ms from URL Test (-1 = failed, 0 = untested)
+	UrlTestCode   int     `json:"urlTestCode"`
+	DownloadMbps  float64 `json:"downloadMbps"` // Mbps from Speed Test (-1 = failed, 0 = untested)
+	UploadMbps    float64 `json:"uploadMbps"`   // Mbps from Speed Test (-1 = failed, 0 = untested)
+	LastError     string  `json:"lastError"`
+	LastCheckedAt int64   `json:"lastCheckedAt"`
 }

@@ -1,10 +1,16 @@
 package service
 
 import (
+	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mhsanaei/3x-ui/v2/database/model"
 )
@@ -212,5 +218,55 @@ func TestBuildBatchTestXrayConfigAndPorts(t *testing.T) {
 	}
 	if wgSettings, ok := outbounds[1]["settings"].(map[string]any); !ok || wgSettings["noKernelTun"] != true {
 		t.Errorf("expected wireguard outbound noKernelTun=true in batch test config, got %#v", outbounds[1]["settings"])
+	}
+}
+
+func TestRunProxySpeedProbeAndHelpers(t *testing.T) {
+	if got := normalizeSpeedMB(0); got != 30 {
+		t.Errorf("normalizeSpeedMB(0) = %d, want 30", got)
+	}
+	if got := normalizeSpeedMB(250); got != maxSpeedTestMB {
+		t.Errorf("normalizeSpeedMB(250) = %d, want %d", got, maxSpeedTestMB)
+	}
+	if got := normalizeSubTestMode("speed"); got != subTestModeSpeed {
+		t.Errorf("normalizeSubTestMode(speed) = %q", got)
+	}
+	if got := calcMbps(1_250_000, time.Second); got != 10 {
+		t.Errorf("calcMbps(1.25MB, 1s) = %v, want 10", got)
+	}
+
+	const payloadSize = 512 * 1024
+	var uploadedBytes int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/down":
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write(bytes.Repeat([]byte("A"), payloadSize))
+		case "/up":
+			n, _ := io.Copy(io.Discard, r.Body)
+			uploadedBytes = n
+			w.WriteHeader(http.StatusOK)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	dl, ul, err := runProxySpeedProbe(context.Background(), srv.Client(), srv.URL+"/down", srv.URL+"/up", payloadSize)
+	if err != nil {
+		t.Fatalf("runProxySpeedProbe returned error: %v", err)
+	}
+	if dl <= 0 || ul <= 0 {
+		t.Errorf("expected positive dl/ul Mbps, got dl=%v ul=%v", dl, ul)
+	}
+	if uploadedBytes != payloadSize {
+		t.Errorf("uploaded %d bytes, want %d", uploadedBytes, payloadSize)
+	}
+
+	if !isNodeModePass(model.OutboundSubNode{DownloadMbps: 12.5, UploadMbps: 6.2}, subTestModeSpeed) {
+		t.Errorf("expected passing speed node to report pass")
+	}
+	if isNodeModePass(model.OutboundSubNode{DownloadMbps: 12.5, UploadMbps: -1}, subTestModeSpeed) {
+		t.Errorf("expected partial failure speed node to report fail")
 	}
 }

@@ -323,7 +323,14 @@
       scopedSlots: { customRender: 'urlTestDelay' },
       sorter: (a, b) => (a.urlTestDelay > 0 ? a.urlTestDelay : 999999) - (b.urlTestDelay > 0 ? b.urlTestDelay : 999999),
     },
-    { title: '{{ i18n "pages.xray.outboundSub.actions"}}', align: 'center', width: 175, scopedSlots: { customRender: 'actions' } },
+    {
+      title: '{{ i18n "pages.xray.outboundSub.speedCol"}}',
+      align: 'center',
+      width: 150,
+      scopedSlots: { customRender: 'speed' },
+      sorter: (a, b) => (a.downloadMbps > 0 ? a.downloadMbps : -1) - (b.downloadMbps > 0 ? b.downloadMbps : -1),
+    },
+    { title: '{{ i18n "pages.xray.outboundSub.actions"}}', align: 'center', width: 205, scopedSlots: { customRender: 'actions' } },
   ];
 
   const app = new Vue({
@@ -374,7 +381,8 @@
       newSubForm: { name: '', url: '', rawLinks: '', useRaw: false },
       subFilter: { search: '', country: undefined, datacenter: undefined, status: 'all' },
       subTestUrlInput: '',
-      subTestStatus: { running: false, subId: 0, mode: 'scan', testUrl: '', total: 0, completed: 0, passed: 0, failed: 0 },
+      subSpeedMb: 30,
+      subTestStatus: { running: false, subId: 0, mode: 'scan', testUrl: '', speedMb: 30, total: 0, completed: 0, passed: 0, failed: 0 },
       subNodeTesting: {},
       _subPollTimer: null,
       subNodeColumns: subNodeColumns,
@@ -1754,6 +1762,7 @@
           nodeIdsCsv: nodeIds.join(','),
           mode,
           testUrl,
+          speedMb: this.subSpeedMb || 30,
         });
         if (msg.success && msg.obj) {
           this.subTestStatus = msg.obj;
@@ -1801,7 +1810,11 @@
         this.$set(this.subNodeTesting, node.id, mode);
         const testUrl = (this.subTestUrlInput || this.outboundTestUrl || 'https://www.google.com/generate_204').trim();
         try {
-          const msg = await HttpUtil.post(`/panel/xray/sub/test/node/${node.id}`, { mode, testUrl });
+          const msg = await HttpUtil.post(`/panel/xray/sub/test/node/${node.id}`, {
+            mode,
+            testUrl,
+            speedMb: this.subSpeedMb || 30,
+          });
           if (msg.success && msg.obj && this.activeSub) {
             const updatedNode = msg.obj;
             const nIdx = (this.activeSub.nodes || []).findIndex(n => n.id === updatedNode.id);
@@ -2502,9 +2515,9 @@
         return this.activeSub.nodes.filter(n => {
           if (country && String(n.countryCode || '').trim().toUpperCase() !== country) return false;
           if (dc && String(n.datacenter || '').trim() !== dc) return false;
-          if (status === 'working' && !(n.scanDelay > 0 || n.urlTestDelay > 0)) return false;
-          if (status === 'failed' && !(n.scanDelay < 0 || n.urlTestDelay < 0)) return false;
-          if (status === 'untested' && (n.scanDelay !== 0 || n.urlTestDelay !== 0)) return false;
+          if (status === 'working' && !(n.scanDelay > 0 || n.urlTestDelay > 0 || n.downloadMbps > 0 || n.uploadMbps > 0)) return false;
+          if (status === 'failed' && !(n.scanDelay < 0 || n.urlTestDelay < 0 || n.downloadMbps < 0 || n.uploadMbps < 0)) return false;
+          if (status === 'untested' && (n.scanDelay !== 0 || n.urlTestDelay !== 0 || n.downloadMbps !== 0 || n.uploadMbps !== 0)) return false;
           if (q) {
             const hay = `${n.remark || ''} ${n.address || ''} ${n.exitIp || ''} ${n.datacenter || ''} ${n.countryCode || ''} ${n.protocol || ''}`.toLowerCase();
             if (!hay.includes(q)) return false;

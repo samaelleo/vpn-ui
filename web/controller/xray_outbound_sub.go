@@ -20,11 +20,13 @@ type startOutboundSubTestForm struct {
 	NodeIdsCsv string `json:"nodeIdsCsv" form:"nodeIdsCsv"`
 	Mode       string `json:"mode" form:"mode"`
 	TestUrl    string `json:"testUrl" form:"testUrl"`
+	SpeedMb    int    `json:"speedMb" form:"speedMb"`
 }
 
 type testSingleOutboundSubNodeForm struct {
 	Mode    string `json:"mode" form:"mode"`
 	TestUrl string `json:"testUrl" form:"testUrl"`
+	SpeedMb int    `json:"speedMb" form:"speedMb"`
 }
 
 func (a *XraySettingController) listOutboundSubs(c *gin.Context) {
@@ -110,7 +112,7 @@ func (a *XraySettingController) startOutboundSubTest(c *gin.Context) {
 		return
 	}
 	nodeIds := parseNodeIdList(form.NodeIds, form.NodeIdsCsv)
-	st, err := a.OutboundSubService.StartTestJob(form.SubId, nodeIds, form.Mode, form.TestUrl)
+	st, err := a.OutboundSubService.StartTestJob(form.SubId, nodeIds, form.Mode, form.TestUrl, form.SpeedMb)
 	if err != nil {
 		pureJsonMsg(c, http.StatusOK, false, err.Error())
 		return
@@ -131,7 +133,7 @@ func (a *XraySettingController) testSingleOutboundSubNode(c *gin.Context) {
 	}
 	var form testSingleOutboundSubNodeForm
 	_ = c.ShouldBind(&form)
-	node, err := a.OutboundSubService.TestSingleNode(nodeId, form.Mode, form.TestUrl)
+	node, err := a.OutboundSubService.TestSingleNode(nodeId, form.Mode, form.TestUrl, form.SpeedMb)
 	if err != nil {
 		pureJsonMsg(c, http.StatusOK, false, err.Error())
 		return
