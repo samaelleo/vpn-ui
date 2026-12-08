@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.9.25 — 2026-12-08
+
+### ✨ New: Single & Background Batch Speed Test in Xray Outbounds Tab
+- **Service & Background Runner (`outbound.go`):** Extracted `startTempXrayForOutbound` shared setup and added `SpeedOutbound` plus sequential background batch endpoints (`StartOutboundSpeedBatch` / `StopOutboundSpeedBatch` / `GetOutboundSpeedBatchStatus`) caching per-tag Download/Upload (`Mbps`) results across navigation while preserving managed tunnel/dialerProxy synthesis.
+- **Controller & UI (`xray_setting.go`, `outbounds.html`, `xray.html`):** Mounted `/panel/xray/speedOutbound*` routes and added selectable `5/15/30/50 MB` size (`30MB` default), `Speed Test All` / `Stop` controls, live progress strip, `Speed (DL / UL)` table column, per-row speed button, and unit test `TestCollectTestableOutboundsAndSpeedStatus`.
+
 ## v1.9.24 — 2026-12-08
 
 ### ✨ New: Download + Upload Speed Test (30MB Default) in Outbound Subscriptions
