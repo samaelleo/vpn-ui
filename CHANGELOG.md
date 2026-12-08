@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.9.24 — 2026-12-08
+
+### ✨ New: Download + Upload Speed Test (30MB Default) in Outbound Subscriptions
+- **Model & Background Runner (`outbound_sub.go` model & service):** Added `DownloadMbps` / `UploadMbps` fields to `OutboundSubNode` (preserved across subscription refreshes) and implemented sequential (`workers = 1`) Download + Upload throughput probing (`speed.cloudflare.com/__down` & `__up`) bounded by selectable test size (`5MB / 15MB / 30MB / 50MB`, default `30MB`) and per-phase `12s` time cap with live per-node progress updates.
+- **UI & Sorting (`subs.html`, `xray.html`, `xray_outbound_sub.go`):** Added `Speed Test` batch and per-row actions (respecting table filters and background Stop), test size selector (`30MB` default), sortable `Speed (DL / UL)` column, and unit coverage (`TestRunProxySpeedProbeAndHelpers`).
+
 ## v1.9.23 — 2026-12-07
 
 ### ✨ New: Outbound Subscriptions Checker & Importer in Xray Page
