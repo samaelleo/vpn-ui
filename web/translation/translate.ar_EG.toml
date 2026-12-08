@@ -101,6 +101,15 @@
 "smartdnsRemoveSuccess" = "تمت إزالة عنوان IP."
 "smartdnsIpLimitReached" = "تم الوصول إلى الحد الأقصى لعناوين IP المسجلة."
 
+"supportBtn" = "Support"
+"remainedTrafficTitle" = "Remaining Traffic"
+"remainingTime" = "Remaining Time"
+"tapToCopy" = "Click QR code or URL to copy"
+"copyAll" = "Copy All"
+"daysUnit" = "days"
+"hoursUnit" = "hours"
+"expiredLabel" = "Expired"
+
 [menu]
 "navigation" = "التنقل الرئيسي"
 "collapse" = "طي الشريط الجانبي"
@@ -714,6 +723,11 @@
 "subEncryptDesc" = "المحتوى اللي هيترجع من خدمة الاشتراك هيكون مشفر بـ Base64."
 "subShowInfo" = "اظهر معلومات الاستخدام"
 "subShowInfoDesc" = "هيظهر الترافيك المتبقي والتاريخ في تطبيقات العملاء."
+"subPageTheme" = "Subscription Page Theme"
+"subPageThemeDesc" = "Choose the visual template used when users open their subscription link in a browser."
+"subPageThemeClassic" = "Classic (Default)"
+"subPageThemeModern" = "Modern Bento (Ring Gauge)"
+"subPageThemeAurora" = "Aurora Minimal (Gradient)"
 "subURI" = "مسار البروكسي العكسي"
 "subURIDesc" = "مسار URI لرابط الاشتراك عشان تستخدمه ورا البروكسي."
 "externalTrafficInformEnable" = "تنبيه الترافيك الخارجي"

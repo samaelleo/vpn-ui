@@ -101,6 +101,15 @@
 "smartdnsRemoveSuccess" = "IP eliminada."
 "smartdnsIpLimitReached" = "Se alcanzó el límite máximo de IPs registradas."
 
+"supportBtn" = "Support"
+"remainedTrafficTitle" = "Remaining Traffic"
+"remainingTime" = "Remaining Time"
+"tapToCopy" = "Click QR code or URL to copy"
+"copyAll" = "Copy All"
+"daysUnit" = "days"
+"hoursUnit" = "hours"
+"expiredLabel" = "Expired"
+
 [menu]
 "navigation" = "Navegación principal"
 "collapse" = "Contraer barra lateral"
@@ -714,6 +723,11 @@
 "subEncryptDesc" = "Encriptar las configuraciones devueltas en la suscripción."
 "subShowInfo" = "Mostrar información de uso"
 "subShowInfoDesc" = "Mostrar tráfico restante y fecha después del nombre de configuración."
+"subPageTheme" = "Subscription Page Theme"
+"subPageThemeDesc" = "Choose the visual template used when users open their subscription link in a browser."
+"subPageThemeClassic" = "Classic (Default)"
+"subPageThemeModern" = "Modern Bento (Ring Gauge)"
+"subPageThemeAurora" = "Aurora Minimal (Gradient)"
 "subURI" = "URI de proxy inverso"
 "externalTrafficInformEnable" = "Informe de tráfico externo"
 "externalTrafficInformEnableDesc" = "Informar a la API externa sobre cada actualización de tráfico."

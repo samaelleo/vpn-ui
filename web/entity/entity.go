@@ -73,6 +73,7 @@ type AllSetting struct {
 	ExternalTrafficInformURI    string `json:"externalTrafficInformURI" form:"externalTrafficInformURI"`       // URI for external traffic reporting
 	SubEncrypt                  bool   `json:"subEncrypt" form:"subEncrypt"`                                   // Encrypt subscription responses
 	SubShowInfo                 bool   `json:"subShowInfo" form:"subShowInfo"`                                 // Show client information in subscriptions
+	SubPageTheme                string `json:"subPageTheme" form:"subPageTheme"`                               // HTML template theme for subscription info page (classic, modern, aurora)
 	SubURI                      string `json:"subURI" form:"subURI"`                                           // Subscription server URI
 	SubJsonPath                 string `json:"subJsonPath" form:"subJsonPath"`                                 // Path for JSON subscription endpoint
 	SubJsonURI                  string `json:"subJsonURI" form:"subJsonURI"`                                   // JSON subscription server URI
@@ -176,6 +177,12 @@ func (s *AllSetting) CheckValid() error {
 	}
 	if !strings.HasSuffix(s.SubClashPath, "/") {
 		s.SubClashPath += "/"
+	}
+
+	if s.SubPageTheme == "" {
+		s.SubPageTheme = "classic"
+	} else if s.SubPageTheme != "classic" && s.SubPageTheme != "modern" && s.SubPageTheme != "aurora" {
+		return common.NewError("subPageTheme is not valid:", s.SubPageTheme)
 	}
 
 	_, err := time.LoadLocation(s.TimeLocation)

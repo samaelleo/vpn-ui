@@ -34,6 +34,7 @@ type SUBController struct {
 	subJsonService  *SubJsonService
 	subClashService *SubClashService
 	smartDnsService service.SmartDnsService
+	settingService  service.SettingService
 }
 
 // NewSUBController creates a new subscription controller with the given configuration.
@@ -160,31 +161,62 @@ func (a *SUBController) subs(c *gin.Context) {
 				}
 			}
 			dnsBaseUrl := strings.TrimRight(subURL, "/")
-			c.HTML(200, "subpage.html", gin.H{
-				"title":        "subscription.title",
-				"cur_ver":      config.GetVersion(),
-				"asset_ver":    config.GetAssetVersion(),
-				"host":         page.Host,
-				"base_path":    page.BasePath,
-				"sId":          page.SId,
-				"download":     page.Download,
-				"upload":       page.Upload,
-				"total":        page.Total,
-				"used":         page.Used,
-				"remained":     page.Remained,
-				"expire":       page.Expire,
-				"lastOnline":   page.LastOnline,
-				"datepicker":   page.Datepicker,
-				"downloadByte": page.DownloadByte,
-				"uploadByte":   page.UploadByte,
-				"totalByte":    page.TotalByte,
-				"subUrl":       page.SubUrl,
-				"subJsonUrl":   page.SubJsonUrl,
-				"subClashUrl":  page.SubClashUrl,
-				"result":       page.Result,
-				"configs":      page.Configs,
-				"smartDnsJson": smartDnsJSON,
-				"dnsBaseUrl":   dnsBaseUrl,
+			theme, err := a.settingService.GetSubPageTheme()
+			if err != nil {
+				theme = "classic"
+			}
+			subTitle := a.subTitle
+			if v, err := a.settingService.GetSubTitle(); err == nil {
+				subTitle = v
+			}
+			subSupportUrl := a.subSupportUrl
+			if v, err := a.settingService.GetSubSupportUrl(); err == nil {
+				subSupportUrl = v
+			}
+			subAnnounce := a.subAnnounce
+			if v, err := a.settingService.GetSubAnnounce(); err == nil {
+				subAnnounce = v
+			}
+			switch strings.ToLower(strings.TrimSpace(c.Query("theme"))) {
+			case "classic", "modern", "aurora":
+				theme = strings.ToLower(strings.TrimSpace(c.Query("theme")))
+			}
+			templateName := "subpage.html"
+			switch theme {
+			case "modern":
+				templateName = "subpage_modern.html"
+			case "aurora":
+				templateName = "subpage_aurora.html"
+			}
+			c.HTML(200, templateName, gin.H{
+				"title":         "subscription.title",
+				"cur_ver":       config.GetVersion(),
+				"asset_ver":     config.GetAssetVersion(),
+				"host":          page.Host,
+				"base_path":     page.BasePath,
+				"sId":           page.SId,
+				"download":      page.Download,
+				"upload":        page.Upload,
+				"total":         page.Total,
+				"used":          page.Used,
+				"remained":      page.Remained,
+				"expire":        page.Expire,
+				"lastOnline":    page.LastOnline,
+				"datepicker":    page.Datepicker,
+				"downloadByte":  page.DownloadByte,
+				"uploadByte":    page.UploadByte,
+				"totalByte":     page.TotalByte,
+				"subUrl":        page.SubUrl,
+				"subJsonUrl":    page.SubJsonUrl,
+				"subClashUrl":   page.SubClashUrl,
+				"result":        page.Result,
+				"configs":       page.Configs,
+				"smartDnsJson":  smartDnsJSON,
+				"dnsBaseUrl":    dnsBaseUrl,
+				"subTitle":      subTitle,
+				"subSupportUrl": subSupportUrl,
+				"subAnnounce":   subAnnounce,
+				"subPageTheme":  theme,
 			})
 			return
 		}

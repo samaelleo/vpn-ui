@@ -33,6 +33,8 @@ func setEmbeddedTemplates(engine *gin.Engine) error {
 		"html/common/page.html",
 		"html/component/aThemeSwitch.html",
 		"html/settings/panel/subscription/subpage.html",
+		"html/settings/panel/subscription/subpage_modern.html",
+		"html/settings/panel/subscription/subpage_aurora.html",
 	)
 	if err != nil {
 		return err
@@ -285,12 +287,15 @@ func (s *Server) getHtmlFiles() ([]string, error) {
 	if _, err := os.Stat(theme); err == nil {
 		files = append(files, theme)
 	}
-	// page itself
-	page := filepath.Join(dir, "web", "html", "subpage.html")
-	if _, err := os.Stat(page); err == nil {
-		files = append(files, page)
-	} else {
-		return nil, err
+	// pages themselves
+	subDir := filepath.Join(dir, "web", "html", "settings", "panel", "subscription")
+	for _, name := range []string{"subpage.html", "subpage_modern.html", "subpage_aurora.html"} {
+		p := filepath.Join(subDir, name)
+		if _, err := os.Stat(p); err == nil {
+			files = append(files, p)
+		} else if name == "subpage.html" {
+			return nil, err
+		}
 	}
 	return files, nil
 }

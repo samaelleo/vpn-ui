@@ -101,6 +101,15 @@
 "smartdnsRemoveSuccess" = "IP удалён."
 "smartdnsIpLimitReached" = "Достигнут лимит одновременных IP-адресов."
 
+"supportBtn" = "Support"
+"remainedTrafficTitle" = "Remaining Traffic"
+"remainingTime" = "Remaining Time"
+"tapToCopy" = "Click QR code or URL to copy"
+"copyAll" = "Copy All"
+"daysUnit" = "days"
+"hoursUnit" = "hours"
+"expiredLabel" = "Expired"
+
 [menu]
 "navigation" = "Основная навигация"
 "collapse" = "Свернуть боковую панель"
@@ -714,6 +723,11 @@
 "subEncryptDesc" = "Шифровать возвращенные конфиги в подписке"
 "subShowInfo" = "Показать информацию об использовании"
 "subShowInfoDesc" = "Отображать остаток трафика и дату окончания после имени конфигурации"
+"subPageTheme" = "Subscription Page Theme"
+"subPageThemeDesc" = "Choose the visual template used when users open their subscription link in a browser."
+"subPageThemeClassic" = "Classic (Default)"
+"subPageThemeModern" = "Modern Bento (Ring Gauge)"
+"subPageThemeAurora" = "Aurora Minimal (Gradient)"
 "subURI" = "URI обратного прокси"
 "subURIDesc" = "Изменить базовый URI URL-адреса подписки для использования за прокси-серверами"
 "externalTrafficInformEnable" = "Информация о внешнем трафике"

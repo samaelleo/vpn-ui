@@ -101,6 +101,15 @@
 "smartdnsRemoveSuccess" = "IP 已移除。"
 "smartdnsIpLimitReached" = "已达到最大同时注册 IP 数量限制。"
 
+"supportBtn" = "Support"
+"remainedTrafficTitle" = "Remaining Traffic"
+"remainingTime" = "Remaining Time"
+"tapToCopy" = "Click QR code or URL to copy"
+"copyAll" = "Copy All"
+"daysUnit" = "days"
+"hoursUnit" = "hours"
+"expiredLabel" = "Expired"
+
 [menu]
 "navigation" = "主导航"
 "collapse" = "收起侧边栏"
@@ -714,6 +723,11 @@
 "subEncryptDesc" = "订阅服务返回的内容将采用 Base64 编码"
 "subShowInfo" = "显示使用信息"
 "subShowInfoDesc" = "客户端应用中将显示剩余流量和日期信息"
+"subPageTheme" = "Subscription Page Theme"
+"subPageThemeDesc" = "Choose the visual template used when users open their subscription link in a browser."
+"subPageThemeClassic" = "Classic (Default)"
+"subPageThemeModern" = "Modern Bento (Ring Gauge)"
+"subPageThemeAurora" = "Aurora Minimal (Gradient)"
 "subURI" = "反向代理 URI"
 "subURIDesc" = "用于代理后面的订阅 URL 的 URI 路径"
 "externalTrafficInformEnable" = "外部交通通知"

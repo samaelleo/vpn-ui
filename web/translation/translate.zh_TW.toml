@@ -101,6 +101,15 @@
 "smartdnsRemoveSuccess" = "IP 已移除。"
 "smartdnsIpLimitReached" = "已達同時註冊 IP 數量上限。"
 
+"supportBtn" = "Support"
+"remainedTrafficTitle" = "Remaining Traffic"
+"remainingTime" = "Remaining Time"
+"tapToCopy" = "Click QR code or URL to copy"
+"copyAll" = "Copy All"
+"daysUnit" = "days"
+"hoursUnit" = "hours"
+"expiredLabel" = "Expired"
+
 [menu]
 "navigation" = "主導覽"
 "collapse" = "收合側邊欄"
@@ -713,6 +722,11 @@
 "subEncryptDesc" = "訂閱服務返回的內容將採用 Base64 編碼"
 "subShowInfo" = "顯示使用資訊"
 "subShowInfoDesc" = "客戶端應用中將顯示剩餘流量和日期資訊"
+"subPageTheme" = "Subscription Page Theme"
+"subPageThemeDesc" = "Choose the visual template used when users open their subscription link in a browser."
+"subPageThemeClassic" = "Classic (Default)"
+"subPageThemeModern" = "Modern Bento (Ring Gauge)"
+"subPageThemeAurora" = "Aurora Minimal (Gradient)"
 "subURI" = "反向代理 URI"
 "subURIDesc" = "用於代理後面的訂閱 URL 的 URI 路徑"
 "externalTrafficInformEnable" = "外部交通通知"

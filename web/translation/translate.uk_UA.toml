@@ -101,6 +101,15 @@
 "smartdnsRemoveSuccess" = "IP видалено."
 "smartdnsIpLimitReached" = "Досягнуто ліміт одночасно зареєстрованих IP."
 
+"supportBtn" = "Support"
+"remainedTrafficTitle" = "Remaining Traffic"
+"remainingTime" = "Remaining Time"
+"tapToCopy" = "Click QR code or URL to copy"
+"copyAll" = "Copy All"
+"daysUnit" = "days"
+"hoursUnit" = "hours"
+"expiredLabel" = "Expired"
+
 [menu]
 "navigation" = "Основна навігація"
 "collapse" = "Згорнути бічну панель"
@@ -713,6 +722,11 @@
 "subEncryptDesc" = "Повернений вміст послуги підписки матиме кодування Base64."
 "subShowInfo" = "Показати інформацію про використання"
 "subShowInfoDesc" = "Залишок трафіку та дата відображатимуться в клієнтських програмах."
+"subPageTheme" = "Subscription Page Theme"
+"subPageThemeDesc" = "Choose the visual template used when users open their subscription link in a browser."
+"subPageThemeClassic" = "Classic (Default)"
+"subPageThemeModern" = "Modern Bento (Ring Gauge)"
+"subPageThemeAurora" = "Aurora Minimal (Gradient)"
 "subURI" = "URI зворотного проксі"
 "subURIDesc" = "URI до URL-адреси підписки для використання за проксі."
 "externalTrafficInformEnable" = "Інформація про зовнішній трафік"

@@ -101,6 +101,15 @@
 "smartdnsRemoveSuccess" = "IP を削除しました。"
 "smartdnsIpLimitReached" = "同時登録 IP 数の上限に達しました。"
 
+"supportBtn" = "Support"
+"remainedTrafficTitle" = "Remaining Traffic"
+"remainingTime" = "Remaining Time"
+"tapToCopy" = "Click QR code or URL to copy"
+"copyAll" = "Copy All"
+"daysUnit" = "days"
+"hoursUnit" = "hours"
+"expiredLabel" = "Expired"
+
 [menu]
 "navigation" = "メインナビゲーション"
 "collapse" = "サイドバーを折りたたむ"
@@ -713,6 +722,11 @@
 "subEncryptDesc" = "サブスクリプションサービスが返す内容をBase64エンコードする"
 "subShowInfo" = "利用情報を表示"
 "subShowInfoDesc" = "クライアントアプリで残りのトラフィックと日付情報を表示する"
+"subPageTheme" = "Subscription Page Theme"
+"subPageThemeDesc" = "Choose the visual template used when users open their subscription link in a browser."
+"subPageThemeClassic" = "Classic (Default)"
+"subPageThemeModern" = "Modern Bento (Ring Gauge)"
+"subPageThemeAurora" = "Aurora Minimal (Gradient)"
 "subURI" = "リバースプロキシURI"
 "subURIDesc" = "プロキシ後ろのサブスクリプションURLのURIパスに使用する"
 "externalTrafficInformEnable" = "外部トラフィック情報"

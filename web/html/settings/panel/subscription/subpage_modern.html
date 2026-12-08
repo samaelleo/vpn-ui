@@ -1,0 +1,940 @@
+{{ template "page/head_start" .}}
+<script src="{{ .base_path }}assets/moment/moment.min.js"></script>
+<script src="{{ .base_path }}assets/moment/moment-jalali.min.js?{{ .asset_ver }}"></script>
+<script src="{{ .base_path }}assets/vue/vue.min.js?{{ .asset_ver }}"></script>
+<script src="{{ .base_path }}assets/ant-design-vue/antd.min.js"></script>
+<script src="{{ .base_path }}assets/js/util/index.js?{{ .asset_ver }}"></script>
+<script src="{{ .base_path }}assets/qrcode/qrious2.min.js?{{ .asset_ver }}"></script>
+<style>
+  .sub-modern {
+    min-height: 100vh;
+    background:
+      radial-gradient(900px 420px at 12% -6%, rgba(0, 135, 113, 0.14), transparent 60%),
+      radial-gradient(760px 380px at 92% 4%, rgba(31, 111, 208, 0.11), transparent 60%),
+      var(--bg);
+    color: var(--text);
+    padding: 20px 14px 48px;
+    font-family: var(--font-sans);
+  }
+
+  .sub-modern.dark {
+    background:
+      radial-gradient(900px 420px at 12% -6%, rgba(0, 178, 148, 0.16), transparent 60%),
+      radial-gradient(760px 380px at 92% 4%, rgba(56, 139, 253, 0.12), transparent 60%),
+      var(--bg);
+  }
+
+  .sub-modern-wrap {
+    max-width: 1040px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .sm-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 20px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.04);
+    transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+  }
+
+  .sub-modern.dark .sm-card {
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.25);
+  }
+
+  .sm-hero {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 14px;
+    padding: 18px 22px;
+  }
+
+  .sm-brand {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+
+  .sm-brand-mark {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, var(--accent), var(--info));
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 20px;
+    flex-shrink: 0;
+    box-shadow: 0 6px 16px rgba(0, 135, 113, 0.25);
+  }
+
+  .sm-title-group {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .sm-title {
+    margin: 0;
+    font-size: 19px;
+    font-weight: 700;
+    color: var(--text);
+    line-height: 1.25;
+  }
+
+  .sm-submeta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 12.5px;
+    color: var(--text-2);
+  }
+
+  .sm-sid-pill {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+  }
+
+  .sm-status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 2px 10px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+  }
+
+  .sm-status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+
+  .sm-status-pill.is-active {
+    color: var(--ok);
+    background: rgba(28, 122, 69, 0.12);
+    border-color: rgba(28, 122, 69, 0.25);
+  }
+
+  .sm-status-pill.is-unlimited {
+    color: var(--accent);
+    background: var(--accent-weak);
+    border-color: rgba(0, 135, 113, 0.28);
+  }
+
+  .sm-status-pill.is-inactive {
+    color: var(--error);
+    background: rgba(179, 38, 30, 0.12);
+    border-color: rgba(179, 38, 30, 0.25);
+  }
+
+  .sm-hero-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .sm-announce {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px 16px;
+    border-radius: 12px;
+    background: var(--accent-weak);
+    border: 1px solid rgba(0, 135, 113, 0.28);
+    color: var(--text);
+    font-size: 13.5px;
+    line-height: 1.5;
+  }
+
+  .sm-bento-top {
+    display: grid;
+    grid-template-columns: 1.35fr 1fr;
+    gap: 16px;
+  }
+
+  @media (max-width: 860px) {
+    .sm-bento-top {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .sm-quota-card {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 18px;
+  }
+
+  .sm-quota-main {
+    display: flex;
+    align-items: center;
+    gap: 22px;
+    flex-wrap: wrap;
+  }
+
+  .sm-ring-wrap {
+    position: relative;
+    width: 136px;
+    height: 136px;
+    flex-shrink: 0;
+    margin-inline: auto;
+  }
+
+  @media (min-width: 520px) {
+    .sm-ring-wrap {
+      margin-inline: 0;
+    }
+  }
+
+  .sm-ring-svg {
+    width: 100%;
+    height: 100%;
+    transform: rotate(-90deg);
+  }
+
+  .sm-ring-track {
+    fill: none;
+    stroke: var(--surface-2);
+    stroke-width: 11;
+  }
+
+  .sm-ring-fill {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 11;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.55s ease, stroke 0.3s ease;
+  }
+
+  .sm-ring-fill.tone-warn { stroke: #d97706; }
+  .sm-ring-fill.tone-danger { stroke: var(--error); }
+  .sm-ring-fill.tone-unlimited { stroke: var(--info); }
+
+  .sm-ring-center {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 12px;
+  }
+
+  .sm-ring-pct {
+    font-size: 26px;
+    font-weight: 700;
+    line-height: 1.1;
+    color: var(--text);
+  }
+
+  .sm-ring-sub {
+    font-size: 11.5px;
+    color: var(--text-2);
+    margin-top: 3px;
+  }
+
+  .sm-quota-summary {
+    flex: 1;
+    min-width: 210px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .sm-section-label {
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-3);
+  }
+
+  .sm-big-figure {
+    font-size: 28px;
+    font-weight: 700;
+    line-height: 1.15;
+    color: var(--text);
+  }
+
+  .sm-quota-caption {
+    font-size: 13px;
+    color: var(--text-2);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .sm-bar-track {
+    width: 100%;
+    height: 9px;
+    border-radius: 999px;
+    background: var(--surface-2);
+    overflow: hidden;
+  }
+
+  .sm-bar-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--accent), var(--info));
+    transition: width 0.5s ease;
+  }
+
+  .sm-bar-fill.tone-warn { background: linear-gradient(90deg, #f59e0b, #d97706); }
+  .sm-bar-fill.tone-danger { background: linear-gradient(90deg, #ef4444, var(--error)); }
+
+  .sm-traffic-pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .sm-mini-stat {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 11px 13px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .sm-mini-label {
+    font-size: 12px;
+    color: var(--text-2);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .sm-mini-val {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--text);
+  }
+
+  .sm-time-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    height: 100%;
+  }
+
+  .sm-kpi-box {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .sm-kpi-box.is-highlight {
+    grid-column: span 2;
+    background: linear-gradient(135deg, rgba(0, 135, 113, 0.11), rgba(31, 111, 208, 0.08));
+    border-color: rgba(0, 135, 113, 0.25);
+  }
+
+  .sm-kpi-box.is-urgent {
+    background: linear-gradient(135deg, rgba(179, 38, 30, 0.13), rgba(217, 119, 6, 0.08));
+    border-color: rgba(179, 38, 30, 0.28);
+  }
+
+  .sm-kpi-value {
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--text);
+    line-height: 1.25;
+  }
+
+  .sm-kpi-box.is-highlight .sm-kpi-value {
+    font-size: 25px;
+  }
+
+  .sm-kpi-sub {
+    font-size: 12px;
+    color: var(--text-2);
+  }
+
+  .sm-connect-grid {
+    display: grid;
+    grid-template-columns: 1.4fr 1fr;
+    gap: 16px;
+    align-items: stretch;
+  }
+
+  @media (max-width: 820px) {
+    .sm-connect-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .sm-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+
+  .sm-card-title {
+    margin: 0;
+    font-size: 15.5px;
+    font-weight: 700;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .sm-tabs {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    background: var(--surface-2);
+    padding: 4px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+  }
+
+  .sm-tab-btn {
+    border: none;
+    background: transparent;
+    color: var(--text-2);
+    padding: 5px 12px;
+    border-radius: 7px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all var(--dur-fast) var(--ease);
+  }
+
+  .sm-tab-btn.active {
+    background: var(--accent);
+    color: #fff;
+  }
+
+  .sm-url-box {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    cursor: pointer;
+    transition: border-color var(--dur-fast) var(--ease);
+  }
+
+  .sm-url-box:hover {
+    border-color: var(--accent);
+  }
+
+  .sm-url-text {
+    flex: 1;
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    line-height: 1.45;
+    word-break: break-all;
+    color: var(--text);
+    direction: ltr;
+    text-align: left;
+  }
+
+  .sm-app-buttons {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 14px;
+  }
+
+  @media (max-width: 480px) {
+    .sm-app-buttons {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .sm-qr-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: 10px;
+  }
+
+  .sm-qr-frame {
+    padding: 10px;
+    border-radius: 14px;
+    background: #fff;
+    border: 1px solid var(--border);
+    display: inline-flex;
+    cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06);
+  }
+
+  .sm-qr-frame canvas {
+    display: block;
+    width: 196px;
+    height: 196px;
+  }
+
+  .sm-links-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  @media (max-width: 700px) {
+    .sm-links-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .sm-link-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    cursor: pointer;
+    transition: border-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
+  }
+
+  .sm-link-item:hover {
+    border-color: var(--accent);
+    transform: translateY(-1px);
+  }
+
+  .sm-link-meta {
+    min-width: 0;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .sm-link-top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .sm-proto-badge {
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 1px 7px;
+    border-radius: 6px;
+    background: var(--accent-weak);
+    color: var(--accent);
+    letter-spacing: 0.03em;
+  }
+
+  .sm-link-name {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sm-link-raw {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--text-3);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    direction: ltr;
+    text-align: left;
+  }
+
+  .sm-configs-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 10px;
+  }
+
+  .sm-config-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 10px 14px;
+    min-height: 42px;
+    border-radius: 10px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-weight: 600;
+    text-decoration: none;
+    transition: all var(--dur-fast) var(--ease);
+  }
+
+  .sm-config-btn:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .sm-dns-endpoints {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+    gap: 10px;
+    margin-top: 12px;
+  }
+</style>
+{{ template "page/head_end" .}}
+
+{{ template "page/body_start" .}}
+<div id="app" v-cloak :class="[themeSwitcher.currentTheme, 'sub-modern']">
+  <div class="sub-modern-wrap">
+
+    <!-- Hero Header -->
+    <section class="sm-card sm-hero">
+      <div class="sm-brand">
+        <div class="sm-brand-mark">
+          <a-icon type="thunderbolt"></a-icon>
+        </div>
+        <div class="sm-title-group">
+          <h1 class="sm-title">[[ app.subTitle || '{{ i18n "subscription.title" }}' ]]</h1>
+          <div class="sm-submeta">
+            <span class="sm-sid-pill">[[ app.sId ]]</span>
+            <span v-if="isUnlimited" class="sm-status-pill is-unlimited">
+              <span class="sm-status-dot"></span>
+              {{ i18n "subscription.unlimited" }}
+            </span>
+            <span v-else class="sm-status-pill" :class="isActive ? 'is-active' : 'is-inactive'">
+              <span class="sm-status-dot"></span>
+              [[ isActive ? '{{ i18n "subscription.active" }}' : '{{ i18n "subscription.inactive" }}' ]]
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div class="sm-hero-actions">
+        <a v-if="safeSupportUrl" :href="safeSupportUrl" target="_blank" rel="noopener noreferrer" class="ant-btn">
+          <a-icon type="customer-service"></a-icon>
+          <span>{{ i18n "subscription.supportBtn" }}</span>
+        </a>
+        <a-popover :overlay-class-name="themeSwitcher.currentTheme" title='{{ i18n "menu.settings" }}' placement="bottomRight" trigger="click">
+          <template #content>
+            <a-space direction="vertical" :size="10">
+              <a-theme-switch-login></a-theme-switch-login>
+              <span>{{ i18n "pages.settings.language" }}</span>
+              <a-select ref="selectLang" class="w-100" v-model="lang" @change="LanguageManager.setLanguage(lang)" :dropdown-class-name="themeSwitcher.currentTheme">
+                <a-select-option :value="l.value" :label="l.name" v-for="l in LanguageManager.supportedLanguages" :key="l.value">
+                  <span role="img" :aria-label="l.name" v-text="l.icon"></span>&nbsp;&nbsp;<span v-text="l.name"></span>
+                </a-select-option>
+              </a-select>
+            </a-space>
+          </template>
+          <a-button shape="circle" icon="setting"></a-button>
+        </a-popover>
+      </div>
+    </section>
+
+    <!-- Announcement -->
+    <div v-if="app.subAnnounce" class="sm-announce">
+      <a-icon type="notification" style="margin-top:3px; color: var(--accent);"></a-icon>
+      <span>[[ app.subAnnounce ]]</span>
+    </div>
+
+    <!-- Top Bento Row: Traffic Ring + Days/Info -->
+    <section class="sm-bento-top">
+      <!-- Quota Visual Card -->
+      <div class="sm-card sm-quota-card">
+        <div class="sm-quota-main">
+          <div class="sm-ring-wrap">
+            <svg class="sm-ring-svg" viewBox="0 0 128 128">
+              <circle class="sm-ring-track" cx="64" cy="64" r="52"></circle>
+              <circle class="sm-ring-fill"
+                :class="'tone-' + quotaTone"
+                cx="64" cy="64" r="52"
+                :stroke-dasharray="ringCircumference"
+                :stroke-dashoffset="remainedDashOffset"></circle>
+            </svg>
+            <div class="sm-ring-center">
+              <div class="sm-ring-pct">[[ isUnlimited ? '∞' : (remainedPercent + '%') ]]</div>
+              <div class="sm-ring-sub">{{ i18n "remained" }}</div>
+            </div>
+          </div>
+
+          <div class="sm-quota-summary">
+            <div class="sm-section-label">{{ i18n "subscription.remainedTrafficTitle" }}</div>
+            <div class="sm-big-figure">[[ isUnlimited ? '{{ i18n "subscription.unlimited" }}' : app.remained ]]</div>
+            <div class="sm-quota-caption">
+              <span>{{ i18n "usage" }}: <b>[[ app.used ]]</b></span>
+              <span v-if="!isUnlimited">{{ i18n "subscription.totalQuota" }}: <b>[[ app.total ]]</b></span>
+            </div>
+            <div v-if="!isUnlimited" class="sm-bar-track">
+              <div class="sm-bar-fill" :class="'tone-' + quotaTone" :style="{ width: usedPercent + '%' }"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="sm-traffic-pair">
+          <div class="sm-mini-stat">
+            <div class="sm-mini-label">
+              <span><a-icon type="arrow-down" style="color: var(--ok);"></a-icon> {{ i18n "subscription.downloaded" }}</span>
+              <span v-if="usedByte > 0">[[ downloadSharePercent ]]%</span>
+            </div>
+            <div class="sm-mini-val">[[ app.download ]]</div>
+          </div>
+          <div class="sm-mini-stat">
+            <div class="sm-mini-label">
+              <span><a-icon type="arrow-up" style="color: var(--info);"></a-icon> {{ i18n "subscription.uploaded" }}</span>
+              <span v-if="usedByte > 0">[[ uploadSharePercent ]]%</span>
+            </div>
+            <div class="sm-mini-val">[[ app.upload ]]</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Remaining Days & Metadata Bento -->
+      <div class="sm-card">
+        <div class="sm-time-grid">
+          <div class="sm-kpi-box is-highlight" :class="{ 'is-urgent': remainingDaysInfo.urgent }">
+            <div class="sm-section-label">{{ i18n "subscription.remainingTime" }}</div>
+            <div class="sm-kpi-value">[[ remainingDaysInfo.label ]]</div>
+            <div class="sm-kpi-sub">
+              {{ i18n "subscription.expiry" }}:
+              <b v-if="app.expireMs === 0">{{ i18n "subscription.noExpiry" }}</b>
+              <b v-else-if="app.expireMs < 0">[[ remainingDaysInfo.label ]]</b>
+              <b v-else>[[ IntlUtil.formatDate(app.expireMs) ]]</b>
+            </div>
+          </div>
+
+          <div class="sm-kpi-box">
+            <div class="sm-section-label">{{ i18n "lastOnline" }}</div>
+            <div class="sm-kpi-value" style="font-size:15px;">
+              [[ app.lastOnlineMs > 0 ? IntlUtil.formatDate(app.lastOnlineMs) : '-' ]]
+            </div>
+          </div>
+
+          <div class="sm-kpi-box">
+            <div class="sm-section-label">{{ i18n "subscription.totalQuota" }}</div>
+            <div class="sm-kpi-value" style="font-size:16px;">[[ app.total ]]</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Subscription Links, Quick Apps & QR -->
+    <section class="sm-connect-grid">
+      <div class="sm-card">
+        <div class="sm-card-head">
+          <h2 class="sm-card-title">
+            <a-icon type="link" style="color: var(--accent);"></a-icon>
+            <span>{{ i18n "pages.settings.subSettings" }}</span>
+          </h2>
+          <div v-if="app.subJsonUrl || app.subClashUrl" class="sm-tabs">
+            <button type="button" class="sm-tab-btn" :class="{ active: qrTab === 'sub' }" @click="qrTab = 'sub'">URL</button>
+            <button v-if="app.subJsonUrl" type="button" class="sm-tab-btn" :class="{ active: qrTab === 'json' }" @click="qrTab = 'json'">JSON</button>
+            <button v-if="app.subClashUrl" type="button" class="sm-tab-btn" :class="{ active: qrTab === 'clash' }" @click="qrTab = 'clash'">Clash</button>
+          </div>
+        </div>
+
+        <div class="sm-url-box" @click="copy(activeQrUrl)" title='{{ i18n "copy" }}'>
+          <span class="sm-url-text">[[ activeQrUrl ]]</span>
+          <a-button type="primary" size="small" icon="copy" @click.stop="copy(activeQrUrl)">{{ i18n "copy" }}</a-button>
+        </div>
+
+        <div class="sm-app-buttons">
+          <a-dropdown :trigger="['click']">
+            <a-button icon="android" size="large" type="primary" block>
+              Android <a-icon type="down"></a-icon>
+            </a-button>
+            <a-menu slot="overlay" :class="themeSwitcher.currentTheme">
+              <a-menu-item key="android-v2box" @click="open('v2box://install-sub?url=' + encodeURIComponent(app.subUrl) + '&name=' + encodeURIComponent(app.sId))">V2Box</a-menu-item>
+              <a-menu-item key="android-v2rayng" @click="open('v2rayng://install-config?url=' + encodeURIComponent(app.subUrl))">V2RayNG</a-menu-item>
+              <a-menu-item key="android-happ" @click="open('happ://add/' + app.subUrl)">Happ</a-menu-item>
+              <a-menu-item key="android-singbox" @click="copy(app.subUrl)">Sing-box</a-menu-item>
+              <a-menu-item key="android-v2raytun" @click="copy(app.subUrl)">V2RayTun</a-menu-item>
+              <a-menu-item key="android-npvtunnel" @click="copy(app.subUrl)">NPV Tunnel</a-menu-item>
+            </a-menu>
+          </a-dropdown>
+
+          <a-dropdown :trigger="['click']">
+            <a-button icon="apple" size="large" type="primary" block>
+              iOS <a-icon type="down"></a-icon>
+            </a-button>
+            <a-menu slot="overlay" :class="themeSwitcher.currentTheme">
+              <a-menu-item key="ios-shadowrocket" @click="open(shadowrocketUrl)">Shadowrocket</a-menu-item>
+              <a-menu-item key="ios-v2box" @click="open(v2boxUrl)">V2Box</a-menu-item>
+              <a-menu-item key="ios-streisand" @click="open(streisandUrl)">Streisand</a-menu-item>
+              <a-menu-item key="ios-happ" @click="open(happUrl)">Happ</a-menu-item>
+              <a-menu-item key="ios-v2raytun" @click="copy(v2raytunUrl)">V2RayTun</a-menu-item>
+              <a-menu-item key="ios-npvtunnel" @click="copy(npvtunUrl)">NPV Tunnel</a-menu-item>
+            </a-menu>
+          </a-dropdown>
+        </div>
+      </div>
+
+      <div class="sm-card sm-qr-card">
+        <div class="sm-section-label">{{ i18n "qrCode" }}</div>
+        <div class="sm-qr-frame" @click="copy(activeQrUrl)" title='{{ i18n "copy" }}'>
+          <canvas v-show="qrTab === 'sub'" id="qrcode"></canvas>
+          <canvas v-show="qrTab === 'json'" id="qrcode-subjson"></canvas>
+          <canvas v-show="qrTab === 'clash'" id="qrcode-subclash"></canvas>
+        </div>
+        <div class="sm-kpi-sub">{{ i18n "subscription.tapToCopy" }}</div>
+      </div>
+    </section>
+
+    <!-- Individual Configs -->
+    <section v-if="links && links.length > 0" class="sm-card">
+      <div class="sm-card-head">
+        <h2 class="sm-card-title">
+          <a-icon type="apartment" style="color: var(--accent);"></a-icon>
+          <span>{{ i18n "subscription.individualLinks" }}</span>
+          <a-tag color="purple">[[ links.length ]]</a-tag>
+        </h2>
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <a-input-search v-model="linkSearch" allow-clear placeholder='{{ i18n "search" }}' style="width: 210px;" size="small"></a-input-search>
+          <a-button size="small" icon="copy" @click="copyAllLinks">{{ i18n "subscription.copyAll" }}</a-button>
+        </div>
+      </div>
+
+      <div class="sm-links-grid">
+        <div v-for="item in filteredLinks" :key="item.idx + '-' + item.link" class="sm-link-item" @click="copy(item.link)">
+          <div class="sm-link-meta">
+            <div class="sm-link-top">
+              <span class="sm-proto-badge">[[ item.proto ]]</span>
+              <span class="sm-link-name">[[ item.name ]]</span>
+            </div>
+            <div class="sm-link-raw">[[ item.link ]]</div>
+          </div>
+          <a-button size="small" shape="circle" icon="copy" @click.stop="copy(item.link)"></a-button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Downloadable Config Files -->
+    {{ if .configs }}
+    <section class="sm-card">
+      <div class="sm-card-head">
+        <h2 class="sm-card-title">
+          <a-icon type="file-text" style="color: var(--accent);"></a-icon>
+          <span>{{ i18n "subscription.configFiles" }}</span>
+        </h2>
+      </div>
+      <div class="sm-configs-grid">
+        {{ range .configs }}
+        <a class="sm-config-btn" href="{{ .Url }}" download="{{ .Filename }}" title="{{ .Filename }}">
+          <a-icon type="download" style="color: var(--accent);"></a-icon>
+          <span>{{ .Label }}</span>
+        </a>
+        {{ end }}
+      </div>
+    </section>
+    {{ end }}
+
+    <!-- Smart DNS Gateway -->
+    <section v-if="smartDns && smartDns.enabled" class="sm-card">
+      <div class="sm-card-head">
+        <h2 class="sm-card-title">
+          <a-icon type="global" style="color: var(--accent);"></a-icon>
+          <span>{{ i18n "subscription.smartdnsTitle" }}</span>
+        </h2>
+        <a-button type="primary" icon="check-circle" :loading="dnsLoading" :disabled="!smartDns.currentIp" @click="registerCurrentIp">
+          {{ i18n "subscription.smartdnsRegisterIpBtn" }}
+        </a-button>
+      </div>
+
+      <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+        <div>
+          <span>{{ i18n "subscription.smartdnsYourIp" }}: </span>
+          <a-tag color="blue">[[ smartDns.currentIp || '-' ]]</a-tag>
+          <a-tag v-if="smartDns.isCurrentRegistered" color="green">{{ i18n "subscription.smartdnsRegisteredTag" }}</a-tag>
+          <a-tag v-else color="orange">{{ i18n "subscription.smartdnsNotRegisteredTag" }}</a-tag>
+        </div>
+        <div class="sm-kpi-sub">
+          {{ i18n "subscription.smartdnsActiveIps" }}:
+          <b>[[ (smartDns.registeredIps || []).length ]]</b> / <b>[[ smartDns.limitIp > 0 ? smartDns.limitIp : '∞' ]]</b>
+        </div>
+      </div>
+
+      <div v-if="smartDns.registeredIps && smartDns.registeredIps.length > 0" style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px;">
+        <a-tag v-for="item in smartDns.registeredIps" :key="item.ip" closable @close.prevent="removeRegisteredIp(item.ip)">
+          [[ item.ip ]]
+        </a-tag>
+      </div>
+
+      <div class="sm-dns-endpoints">
+        <div v-for="ep in (smartDns.plainDns || [])" :key="'dns-'+ep" class="sm-url-box" @click="copy(ep)">
+          <span class="sm-proto-badge">DNS</span>
+          <span class="sm-url-text">[[ ep ]]</span>
+        </div>
+        <div v-for="ep in (smartDns.dotEndpoints || [])" :key="'dot-'+ep" class="sm-url-box" @click="copy(ep)">
+          <span class="sm-proto-badge">DoT</span>
+          <span class="sm-url-text">[[ ep ]]</span>
+        </div>
+        <div v-for="ep in (smartDns.dohUrls || [])" :key="'doh-'+ep" class="sm-url-box" @click="copy(ep)">
+          <span class="sm-proto-badge">DoH</span>
+          <span class="sm-url-text">[[ ep ]]</span>
+        </div>
+        <div v-if="smartDns.autoUpdateUrl" class="sm-url-box" @click="copy(smartDns.autoUpdateUrl)">
+          <span class="sm-proto-badge">DDNS</span>
+          <span class="sm-url-text">[[ smartDns.autoUpdateUrl ]]</span>
+        </div>
+      </div>
+    </section>
+
+  </div>
+</div>
+
+<!-- Bootstrap data for external JS -->
+<template id="subscription-data" data-sid="{{ .sId }}" data-sub-url="{{ .subUrl }}" data-subjson-url="{{ .subJsonUrl }}" data-subclash-url="{{ .subClashUrl }}"
+  data-download="{{ .download }}" data-upload="{{ .upload }}" data-used="{{ .used }}" data-total="{{ .total }}"
+  data-remained="{{ .remained }}" data-expire="{{ .expire }}" data-lastonline="{{ .lastOnline }}"
+  data-downloadbyte="{{ .downloadByte }}" data-uploadbyte="{{ .uploadByte }}" data-totalbyte="{{ .totalByte }}"
+  data-datepicker="{{ .datepicker }}"
+  data-subtitle="{{ .subTitle }}" data-support-url="{{ .subSupportUrl }}" data-announce="{{ .subAnnounce }}"
+  data-smartdns="{{ .smartDnsJson }}"
+  data-dns-base-url="{{ .dnsBaseUrl }}"
+  data-msg-copied='{{ i18n "copied" }}'
+  data-msg-copy-fail='{{ i18n "fail" }}'
+  data-msg-days='{{ i18n "subscription.daysUnit" }}'
+  data-msg-hours='{{ i18n "subscription.hoursUnit" }}'
+  data-msg-expired='{{ i18n "subscription.expiredLabel" }}'
+  data-msg-no-expiry='{{ i18n "subscription.noExpiry" }}'
+  data-msg-dns-ok='{{ i18n "subscription.smartdnsRegisterSuccess" }}'
+  data-msg-dns-removed='{{ i18n "subscription.smartdnsRemoveSuccess" }}'
+  data-msg-dns-limit='{{ i18n "subscription.smartdnsIpLimitReached" }}'
+  data-msg-dns-err='{{ i18n "somethingWentWrong" }}'></template>
+<textarea id="subscription-links" style="display:none">{{ range .result }}{{ . }}
+{{ end }}</textarea>
+
+{{template "component/aThemeSwitch" .}}
+<script src="{{ .base_path }}assets/js/subscription.js?{{ .asset_ver }}"></script>
+
+{{ template "page/body_end" .}}

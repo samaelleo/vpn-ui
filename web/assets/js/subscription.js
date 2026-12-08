@@ -21,6 +21,18 @@
     uploadByte: parseInt(el.getAttribute('data-uploadbyte') || '0', 10) || 0,
     totalByte: parseInt(el.getAttribute('data-totalbyte') || '0', 10) || 0,
     datepicker: el.getAttribute('data-datepicker') || 'gregorian',
+    subTitle: el.getAttribute('data-subtitle') || '',
+    subSupportUrl: el.getAttribute('data-support-url') || '',
+    subAnnounce: el.getAttribute('data-announce') || '',
+  };
+
+  const uiMsgs = {
+    copied: el.getAttribute('data-msg-copied') || 'Copied',
+    copyFail: el.getAttribute('data-msg-copy-fail') || 'Copy failed',
+    days: el.getAttribute('data-msg-days') || 'days',
+    hours: el.getAttribute('data-msg-hours') || 'hours',
+    expired: el.getAttribute('data-msg-expired') || 'Expired',
+    noExpiry: el.getAttribute('data-msg-no-expiry') || 'No expiry',
   };
 
   // Normalize lastOnline to milliseconds if it looks like seconds
@@ -40,10 +52,23 @@
   }
 
   function copy(text) {
+    if (!text) return;
     ClipboardManager.copyText(text).then(ok => {
       const messageType = ok ? 'success' : 'error';
-      Vue.prototype.$message[messageType](ok ? 'Copied' : 'Copy failed');
+      Vue.prototype.$message[messageType](ok ? uiMsgs.copied : uiMsgs.copyFail);
     });
+  }
+
+  function linkProtocol(link) {
+    if (!link) return 'LINK';
+    const sep = link.indexOf('://');
+    if (sep === -1) return 'LINK';
+    const scheme = link.substring(0, sep).toLowerCase();
+    if (scheme === 'ss' || scheme === 'ssr') return 'SS';
+    if (scheme === 'tg') return 'MTPROTO';
+    if (scheme === 'wireguard') return 'WG';
+    if (scheme === 'hy2' || scheme === 'hysteria2') return 'HY2';
+    return scheme.toUpperCase();
   }
 
   function open(url) {
@@ -142,6 +167,9 @@
       smartDns: initialSmartDns,
       dnsLoading: false,
       lang: '',
+      qrTab: 'sub',
+      linkSearch: '',
+      nowTick: Date.now(),
       viewportWidth: (typeof window !== 'undefined' ? window.innerWidth : 1024),
     },
     async mounted() {
@@ -164,9 +192,11 @@
       } catch (e) { /* ignore */ }
       this._onResize = () => { this.viewportWidth = window.innerWidth; };
       window.addEventListener('resize', this._onResize);
+      this._tickTimer = setInterval(() => { this.nowTick = Date.now(); }, 60000);
     },
     beforeDestroy() {
       if (this._onResize) window.removeEventListener('resize', this._onResize);
+      if (this._tickTimer) clearInterval(this._tickTimer);
     },
     computed: {
       isMobile() {
@@ -175,9 +205,105 @@
       isUnlimited() {
         return !this.app.totalByte;
       },
+      usedByte() {
+        return Math.max(0, (this.app.downloadByte || 0) + (this.app.uploadByte || 0));
+      },
+      remainedByte() {
+        if (!this.app.totalByte) return 0;
+        return Math.max(0, this.app.totalByte - this.usedByte);
+      },
+      usedPercent() {
+        if (!this.app.totalByte || this.app.totalByte <= 0) return 0;
+        const pct = (this.usedByte / this.app.totalByte) * 100;
+        if (pct > 0 && pct < 1) return 1;
+        return Math.min(100, Math.max(0, Math.round(pct)));
+      },
+      remainedPercent() {
+        if (this.isUnlimited) return 100;
+        return Math.max(0, 100 - this.usedPercent);
+      },
+      downloadSharePercent() {
+        if (!this.usedByte) return 0;
+        return Math.round(((this.app.downloadByte || 0) / this.usedByte) * 100);
+      },
+      uploadSharePercent() {
+        if (!this.usedByte) return 0;
+        return Math.max(0, 100 - this.downloadSharePercent);
+      },
+      quotaTone() {
+        if (!this.isActive) return 'danger';
+        if (this.isUnlimited) return 'unlimited';
+        if (this.usedPercent >= 90) return 'danger';
+        if (this.usedPercent >= 75) return 'warn';
+        return 'ok';
+      },
+      ringCircumference() {
+        return 2 * Math.PI * 52;
+      },
+      usedDashOffset() {
+        const pct = this.isUnlimited ? 100 : this.usedPercent;
+        return this.ringCircumference * (1 - pct / 100);
+      },
+      remainedDashOffset() {
+        const pct = this.isUnlimited ? 100 : this.remainedPercent;
+        return this.ringCircumference * (1 - pct / 100);
+      },
+      remainingDaysInfo() {
+        if (!this.app.expireMs) {
+          return { hasExpiry: false, expired: false, pending: false, days: null, hours: 0, urgent: false, label: uiMsgs.noExpiry };
+        }
+        if (this.app.expireMs < 0) {
+          const durMs = Math.abs(this.app.expireMs);
+          const totalHours = Math.floor(durMs / 3600000);
+          const days = Math.floor(totalHours / 24);
+          const hours = Math.max(1, totalHours % 24);
+          const label = days > 0 ? (days + ' ' + uiMsgs.days) : (hours + ' ' + uiMsgs.hours);
+          return { hasExpiry: true, expired: false, pending: true, days, hours, urgent: false, label };
+        }
+        const diff = this.app.expireMs - this.nowTick;
+        if (diff <= 0) {
+          return { hasExpiry: true, expired: true, pending: false, days: 0, hours: 0, urgent: true, label: uiMsgs.expired };
+        }
+        const totalHours = Math.floor(diff / 3600000);
+        const days = Math.floor(totalHours / 24);
+        const hours = Math.max(1, totalHours % 24);
+        if (days > 0) {
+          return { hasExpiry: true, expired: false, pending: false, days, hours, urgent: days <= 3, label: days + ' ' + uiMsgs.days };
+        }
+        return { hasExpiry: true, expired: false, pending: false, days: 0, hours, urgent: true, label: hours + ' ' + uiMsgs.hours };
+      },
+      activeQrUrl() {
+        if (this.qrTab === 'json' && this.app.subJsonUrl) return this.app.subJsonUrl;
+        if (this.qrTab === 'clash' && this.app.subClashUrl) return this.app.subClashUrl;
+        return this.app.subUrl;
+      },
+      safeSupportUrl() {
+        const u = (this.app.subSupportUrl || '').trim();
+        if (/^(https?:|tg:|mailto:)/i.test(u)) return u;
+        return '';
+      },
+      filteredLinks() {
+        const q = (this.linkSearch || '').trim().toLowerCase();
+        return this.links
+          .map((link, idx) => ({
+            link,
+            idx,
+            name: linkName(link, idx),
+            proto: linkProtocol(link),
+          }))
+          .filter(item => {
+            if (!q) return true;
+            return item.name.toLowerCase().includes(q)
+              || item.proto.toLowerCase().includes(q)
+              || item.link.toLowerCase().includes(q);
+          });
+      },
+      isUnlimited() {
+        return !this.app.totalByte;
+      },
       isActive() {
         const now = Date.now();
-        const expiryOk = !this.app.expireMs || this.app.expireMs >= now;
+        const expiryOk = this.app.expireMs <= 0 || this.app.expireMs >= now;
         const trafficOk = !this.app.totalByte || (this.app.uploadByte + this.app.downloadByte) <= this.app.totalByte;
         return expiryOk && trafficOk;
       },
@@ -206,8 +332,14 @@
     methods: {
       renderLink,
       copy,
+      copyAllLinks() {
+        if (this.links && this.links.length) {
+          this.copy(this.links.join('\n'));
+        }
+      },
       open,
       linkName,
+      linkProtocol,
       i18nLabel(key) {
         return '{{ i18n "' + key + '" }}';
       },

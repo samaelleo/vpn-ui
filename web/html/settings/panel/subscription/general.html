@@ -90,6 +90,18 @@
                 <a-switch v-model="allSetting.subShowInfo"></a-switch>
             </template>
         </a-setting-list-item>
+        <a-setting-list-item paddings="small">
+            <template #title>{{ i18n "pages.settings.subPageTheme"}}</template>
+            <template #description>{{ i18n
+                "pages.settings.subPageThemeDesc"}}</template>
+            <template #control>
+                <a-select v-model="allSetting.subPageTheme" :dropdown-class-name="themeSwitcher.currentTheme">
+                    <a-select-option value="classic">{{ i18n "pages.settings.subPageThemeClassic" }}</a-select-option>
+                    <a-select-option value="modern">{{ i18n "pages.settings.subPageThemeModern" }}</a-select-option>
+                    <a-select-option value="aurora">{{ i18n "pages.settings.subPageThemeAurora" }}</a-select-option>
+                </a-select>
+            </template>
+        </a-setting-list-item>
         <a-divider>{{ i18n "pages.xray.basicTemplate"}}</a-divider>
         <a-setting-list-item paddings="small">
             <template #title>{{ i18n "pages.settings.subTitle"}}</template>

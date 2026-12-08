@@ -70,6 +70,7 @@ var defaultValueMap = map[string]string{
 	"subUpdates":                  "12",
 	"subEncrypt":                  "true",
 	"subShowInfo":                 "true",
+	"subPageTheme":                "classic",
 	"subURI":                      "",
 	"subJsonPath":                 "/json/",
 	"subJsonURI":                  "",
@@ -243,6 +244,9 @@ func (s *SettingService) ResetSettings() error {
 
 func (s *SettingService) getSetting(key string) (*model.Setting, error) {
 	db := database.GetDB()
+	if db == nil {
+		return nil, common.NewError("database not initialized")
+	}
 	setting := &model.Setting{}
 	err := db.Model(model.Setting{}).Where("key = ?", key).First(setting).Error
 	if err != nil {
@@ -745,6 +749,19 @@ func (s *SettingService) GetSubEncrypt() (bool, error) {
 
 func (s *SettingService) GetSubShowInfo() (bool, error) {
 	return s.getBool("subShowInfo")
+}
+
+func (s *SettingService) GetSubPageTheme() (string, error) {
+	theme, err := s.getString("subPageTheme")
+	if err != nil {
+		return "classic", err
+	}
+	switch theme {
+	case "modern", "aurora":
+		return theme, nil
+	default:
+		return "classic", nil
+	}
 }
 
 func (s *SettingService) GetPageSize() (int, error) {

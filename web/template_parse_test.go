@@ -83,6 +83,10 @@ func TestEditedTemplatesParse(t *testing.T) {
 		"html/xray.html",
 		"html/settings/xray/subs.html",
 		"html/settings/xray/outbounds.html",
+		"html/settings/panel/subscription/general.html",
+		"html/settings/panel/subscription/subpage.html",
+		"html/settings/panel/subscription/subpage_modern.html",
+		"html/settings/panel/subscription/subpage_aurora.html",
 		"html/component/aSidebar.html", // permission-gated tabs
 	}
 	for _, f := range files {
@@ -134,48 +138,53 @@ func TestSidebarLogoSrcResolves(t *testing.T) {
 // into data-smartdns so JSON.parse yields an object with enabled=true, not a string.
 func TestSubpageSmartDnsJsonRendersAsAttributeObject(t *testing.T) {
 	tpl := parsePanelTemplates(t)
-	var buf bytes.Buffer
 	data := map[string]any{
-		"title":        "subscription.title",
-		"cur_ver":      "1.9.15",
-		"asset_ver":    "1.9.15",
-		"host":         "example.com",
-		"base_path":    "/sub-1/",
-		"sId":          "sub-1",
-		"download":     "0B",
-		"upload":       "0B",
-		"total":        "0B",
-		"used":         "0B",
-		"remained":     "0B",
-		"expire":       "0",
-		"lastOnline":   "0",
-		"datepicker":   "gregorian",
-		"downloadByte": int64(0),
-		"uploadByte":   int64(0),
-		"totalByte":    int64(0),
-		"subUrl":       "https://example.com/sub/sub-1",
-		"subJsonUrl":   "",
-		"subClashUrl":  "",
-		"result":       []string{},
-		"configs":      nil,
-		"smartDnsJson": `{"enabled":true,"currentIp":"198.51.100.7","isCurrentRegistered":false}`,
-		"dnsBaseUrl":   "https://example.com/sub/sub-1",
+		"title":         "subscription.title",
+		"cur_ver":       "1.9.15",
+		"asset_ver":     "1.9.15",
+		"host":          "example.com",
+		"base_path":     "/sub-1/",
+		"sId":           "sub-1",
+		"download":      "0B",
+		"upload":        "0B",
+		"total":         "0B",
+		"used":          "0B",
+		"remained":      "0B",
+		"expire":        "0",
+		"lastOnline":    "0",
+		"datepicker":    "gregorian",
+		"downloadByte":  int64(0),
+		"uploadByte":    int64(0),
+		"totalByte":     int64(0),
+		"subUrl":        "https://example.com/sub/sub-1",
+		"subJsonUrl":    "",
+		"subClashUrl":   "",
+		"result":        []string{},
+		"configs":       nil,
+		"smartDnsJson":  `{"enabled":true,"currentIp":"198.51.100.7","isCurrentRegistered":false}`,
+		"dnsBaseUrl":    "https://example.com/sub/sub-1",
+		"subTitle":      "VPN Service",
+		"subSupportUrl": "https://t.me/support",
+		"subAnnounce":   "Welcome",
 	}
-	if err := tpl.ExecuteTemplate(&buf, "subpage.html", data); err != nil {
-		t.Fatalf("execute subpage.html: %v", err)
-	}
-	rendered := buf.String()
-	re := regexp.MustCompile(`data-smartdns="([^"]*)"`)
-	m := re.FindStringSubmatch(rendered)
-	if len(m) < 2 || m[1] == "" {
-		t.Fatalf("data-smartdns attribute missing or empty in subpage output")
-	}
-	rawJSON := html.UnescapeString(m[1])
-	var obj map[string]any
-	if err := json.Unmarshal([]byte(rawJSON), &obj); err != nil {
-		t.Fatalf("data-smartdns did not unmarshal as JSON object: %v (raw=%q)", err, rawJSON)
-	}
-	if enabled, ok := obj["enabled"].(bool); !ok || !enabled {
-		t.Fatalf("data-smartdns enabled = %#v, want true", obj["enabled"])
+	for _, tplName := range []string{"subpage.html", "subpage_modern.html", "subpage_aurora.html"} {
+		var buf bytes.Buffer
+		if err := tpl.ExecuteTemplate(&buf, tplName, data); err != nil {
+			t.Fatalf("execute %s: %v", tplName, err)
+		}
+		rendered := buf.String()
+		re := regexp.MustCompile(`data-smartdns="([^"]*)"`)
+		m := re.FindStringSubmatch(rendered)
+		if len(m) < 2 || m[1] == "" {
+			t.Fatalf("data-smartdns attribute missing or empty in %s output", tplName)
+		}
+		rawJSON := html.UnescapeString(m[1])
+		var obj map[string]any
+		if err := json.Unmarshal([]byte(rawJSON), &obj); err != nil {
+			t.Fatalf("%s data-smartdns did not unmarshal as JSON object: %v (raw=%q)", tplName, err, rawJSON)
+		}
+		if enabled, ok := obj["enabled"].(bool); !ok || !enabled {
+			t.Fatalf("%s data-smartdns enabled = %#v, want true", tplName, obj["enabled"])
+		}
 	}
 }

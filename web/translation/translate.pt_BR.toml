@@ -101,6 +101,15 @@
 "smartdnsRemoveSuccess" = "IP removido."
 "smartdnsIpLimitReached" = "Limite máximo de IPs registrados atingido."
 
+"supportBtn" = "Support"
+"remainedTrafficTitle" = "Remaining Traffic"
+"remainingTime" = "Remaining Time"
+"tapToCopy" = "Click QR code or URL to copy"
+"copyAll" = "Copy All"
+"daysUnit" = "days"
+"hoursUnit" = "hours"
+"expiredLabel" = "Expired"
+
 [menu]
 "navigation" = "Navegação principal"
 "collapse" = "Recolher barra lateral"
@@ -713,6 +722,11 @@
 "subEncryptDesc" = "O conteúdo retornado pelo serviço de assinatura será codificado em Base64."
 "subShowInfo" = "Mostrar Informações de Uso"
 "subShowInfoDesc" = "O tráfego restante e a data serão exibidos nos aplicativos de cliente."
+"subPageTheme" = "Subscription Page Theme"
+"subPageThemeDesc" = "Choose the visual template used when users open their subscription link in a browser."
+"subPageThemeClassic" = "Classic (Default)"
+"subPageThemeModern" = "Modern Bento (Ring Gauge)"
+"subPageThemeAurora" = "Aurora Minimal (Gradient)"
 "subURI" = "URI de Proxy Reverso"
 "subURIDesc" = "O caminho URI da URL de assinatura para uso por trás de proxies."
 "externalTrafficInformEnable" = "Informações de tráfego externo"
