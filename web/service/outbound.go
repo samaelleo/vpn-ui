@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -757,4 +758,175 @@ func createTestConfigPath() (string, error) {
 		return "", err
 	}
 	return path, nil
+}
+
+// OutboundProxyOption describes one selectable Xray outbound for proxying panel downloads.
+type OutboundProxyOption struct {
+	Tag      string `json:"tag"`
+	Protocol string `json:"protocol"`
+}
+
+// extractProxyOutboundOptions lists all usable Xray outbounds from the stored template JSON
+// plus configured SSH and VPN client tunnels, skipping direct/blackhole entries.
+func extractProxyOutboundOptions(templateJSON string, sshTunnels []SshOutboundConfig, vpnTunnels []VpnOutboundConfig) []OutboundProxyOption {
+	unwrapped := UnwrapXrayTemplateConfig(templateJSON)
+	var tpl map[string]any
+	if unwrapped != "" {
+		_ = json.Unmarshal([]byte(unwrapped), &tpl)
+	}
+	options := make([]OutboundProxyOption, 0)
+	seen := make(map[string]bool)
+	addOption := func(tag, proto string) {
+		tag = strings.TrimSpace(tag)
+		if tag == "" || seen[tag] {
+			return
+		}
+		if strings.EqualFold(tag, "direct") || strings.EqualFold(tag, "blocked") || strings.EqualFold(proto, "blackhole") {
+			return
+		}
+		seen[tag] = true
+		options = append(options, OutboundProxyOption{
+			Tag:      tag,
+			Protocol: proto,
+		})
+	}
+
+	if rawObs, ok := tpl["outbounds"].([]any); ok {
+		for _, item := range rawObs {
+			m, ok := item.(map[string]any)
+			if !ok {
+				continue
+			}
+			tag, _ := m["tag"].(string)
+			proto, _ := m["protocol"].(string)
+			addOption(tag, proto)
+		}
+	}
+	for _, ssh := range sshTunnels {
+		addOption(ssh.Tag, "ssh")
+	}
+	for _, vpn := range vpnTunnels {
+		if vpn.Enable {
+			proto := vpn.Kind
+			if proto == "" {
+				proto = "vpn"
+			}
+			addOption(vpn.Tag, proto)
+		}
+	}
+	return options
+}
+
+// ListProxyOutboundOptions returns all Xray outbounds available to proxy update downloads.
+func (s *OutboundService) ListProxyOutboundOptions() []OutboundProxyOption {
+	rawTpl, _ := (&SettingService{}).GetXrayConfigTemplate()
+	sshTunnels := (&SshOutboundService{}).List()
+	vpnTunnels := (&VpnOutboundService{}).List()
+	return extractProxyOutboundOptions(rawTpl, sshTunnels, vpnTunnels)
+}
+
+func resolveOutboundForTag(templateJSON, tag string, sshTunnels []SshOutboundConfig, vpnTunnels []VpnOutboundConfig) (string, string, bool) {
+	tag = strings.TrimSpace(tag)
+	if tag == "" {
+		return "", "", false
+	}
+	unwrapped := UnwrapXrayTemplateConfig(templateJSON)
+	var tpl map[string]any
+	if unwrapped != "" {
+		_ = json.Unmarshal([]byte(unwrapped), &tpl)
+	}
+	rawObs, _ := tpl["outbounds"].([]any)
+	allJSON := "[]"
+	if len(rawObs) > 0 {
+		if b, err := json.Marshal(rawObs); err == nil {
+			allJSON = string(b)
+		}
+	}
+	for _, item := range rawObs {
+		m, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		obTag, _ := m["tag"].(string)
+		obProto, _ := m["protocol"].(string)
+		if obTag == tag {
+			if obProto == "blackhole" || strings.EqualFold(obTag, "blocked") {
+				return "", "", false
+			}
+			b, err := json.Marshal(m)
+			if err != nil {
+				return "", "", false
+			}
+			return string(b), allJSON, true
+		}
+	}
+	for _, ssh := range sshTunnels {
+		if ssh.Tag == tag {
+			b, _ := json.Marshal(map[string]any{"tag": tag, "protocol": "socks"})
+			return string(b), allJSON, true
+		}
+	}
+	for _, vpn := range vpnTunnels {
+		if vpn.Enable && vpn.Tag == tag {
+			b, _ := json.Marshal(map[string]any{"tag": tag, "protocol": "freedom"})
+			return string(b), allJSON, true
+		}
+	}
+	return "", "", false
+}
+
+// NewUpdateHTTPClient returns an HTTP client routed through the configured
+// panelUpdateProxyOutbound (when set) via an isolated temporary Xray SOCKS5 instance,
+// plus a cleanup callback that must always be invoked when the transfer finishes.
+func (s *OutboundService) NewUpdateHTTPClient(timeout time.Duration) (*http.Client, func(), error) {
+	tag, _ := (&SettingService{}).GetPanelUpdateProxyOutbound()
+	return s.newHTTPClientForOutboundTag(tag, timeout)
+}
+
+func (s *OutboundService) newHTTPClientForOutboundTag(tag string, timeout time.Duration) (*http.Client, func(), error) {
+	noop := func() {}
+	tag = strings.TrimSpace(tag)
+	if tag == "" || strings.EqualFold(tag, "direct") {
+		return &http.Client{
+			Timeout: timeout,
+			Transport: &http.Transport{
+				Proxy:                 http.ProxyFromEnvironment,
+				DialContext:           (&net.Dialer{Timeout: 15 * time.Second}).DialContext,
+				TLSHandshakeTimeout:   15 * time.Second,
+				ResponseHeaderTimeout: 30 * time.Second,
+			},
+		}, noop, nil
+	}
+
+	rawTpl, err := (&SettingService{}).GetXrayConfigTemplate()
+	if err != nil {
+		return nil, noop, fmt.Errorf("cannot load Xray template for update proxy outbound %q: %w", tag, err)
+	}
+	sshTunnels := (&SshOutboundService{}).List()
+	vpnTunnels := (&VpnOutboundService{}).List()
+	obJSON, allObsJSON, ok := resolveOutboundForTag(rawTpl, tag, sshTunnels, vpnTunnels)
+	if !ok {
+		return nil, noop, fmt.Errorf("configured update proxy outbound %q was not found in Xray outbounds", tag)
+	}
+
+	_, proxyPort, cleanup, errMsg := s.startTempXrayForOutbound(obJSON, allObsJSON)
+	if errMsg != "" {
+		return nil, noop, fmt.Errorf("failed to start proxy outbound %q: %s", tag, errMsg)
+	}
+
+	proxyURL, err := url.Parse(fmt.Sprintf("socks5://127.0.0.1:%d", proxyPort))
+	if err != nil {
+		cleanup()
+		return nil, noop, err
+	}
+	client := &http.Client{
+		Timeout: timeout,
+		Transport: &http.Transport{
+			Proxy:                 http.ProxyURL(proxyURL),
+			DialContext:           (&net.Dialer{Timeout: 15 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+			TLSHandshakeTimeout:   20 * time.Second,
+			ResponseHeaderTimeout: 45 * time.Second,
+		},
+	}
+	return client, cleanup, nil
 }

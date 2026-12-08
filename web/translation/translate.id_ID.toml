@@ -752,6 +752,9 @@
 "information" = "Informasi"
 "language" = "Bahasa"
 "telegramBotLanguage" = "Bahasa Bot Telegram"
+"panelUpdateProxyOutbound" = "Update Download Proxy (Outbound)"
+"panelUpdateProxyOutboundDesc" = "Route GitHub release checks, panel updates, and geofile downloads through a selected Xray outbound (useful on filtered servers). Applies immediately after saving."
+"panelUpdateProxyDirect" = "Direct (No Proxy)"
 
 [pages.xray]
 "title" = "Konfigurasi Xray"

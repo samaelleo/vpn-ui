@@ -141,3 +141,65 @@ func TestCancelPanelUpdateGating(t *testing.T) {
 		}
 	})
 }
+
+func TestExtractAndResolveProxyOutboundOptions(t *testing.T) {
+	tpl := `{
+		"xraySetting": {
+			"outbounds": [
+				{"tag": "direct", "protocol": "freedom"},
+				{"tag": "blocked", "protocol": "blackhole"},
+				{"tag": "edge-de", "protocol": "vless"},
+				{"tag": "edge-nl", "protocol": "trojan"}
+			]
+		}
+	}`
+	ssh := []SshOutboundConfig{
+		{Tag: "ssh-fi"},
+		{Tag: "edge-de"},
+	}
+	vpn := []VpnOutboundConfig{
+		{Tag: "wg-us", Kind: "wireguard", Enable: true},
+		{Tag: "vpn-off", Kind: "openvpn", Enable: false},
+	}
+
+	opts := extractProxyOutboundOptions(tpl, ssh, vpn)
+	if len(opts) != 4 {
+		t.Fatalf("got %d options (%+v), want 4", len(opts), opts)
+	}
+	wantTags := []string{"edge-de", "edge-nl", "ssh-fi", "wg-us"}
+	for i, want := range wantTags {
+		if opts[i].Tag != want {
+			t.Errorf("opts[%d].Tag = %q, want %q", i, opts[i].Tag, want)
+		}
+	}
+
+	obJSON, allJSON, ok := resolveOutboundForTag(tpl, "edge-nl", ssh, vpn)
+	if !ok || !strings.Contains(obJSON, "edge-nl") || !strings.Contains(allJSON, "edge-de") {
+		t.Fatalf("resolve edge-nl failed: ok=%v ob=%q", ok, obJSON)
+	}
+	if _, _, ok := resolveOutboundForTag(tpl, "blocked", ssh, vpn); ok {
+		t.Fatal("blocked/blackhole outbound should not resolve as proxy")
+	}
+	if obSSH, _, ok := resolveOutboundForTag(tpl, "ssh-fi", ssh, vpn); !ok || !strings.Contains(obSSH, "ssh-fi") {
+		t.Fatalf("resolve ssh-fi failed: ok=%v ob=%q", ok, obSSH)
+	}
+	if _, _, ok := resolveOutboundForTag(tpl, "missing-tag", ssh, vpn); ok {
+		t.Fatal("missing tag should not resolve")
+	}
+}
+
+func TestNewUpdateHTTPClientDirectAndMissingTag(t *testing.T) {
+	svc := &OutboundService{}
+	client, cleanup, err := svc.newHTTPClientForOutboundTag("", 5*time.Second)
+	if err != nil {
+		t.Fatalf("direct client failed: %v", err)
+	}
+	defer cleanup()
+	if client == nil || client.Timeout != 5*time.Second {
+		t.Fatalf("unexpected direct client: %+v", client)
+	}
+
+	if _, _, err := svc.newHTTPClientForOutboundTag("non-existent-tag", 5*time.Second); err == nil {
+		t.Fatal("expected error when non-existent tag requested without DB")
+	}
+}

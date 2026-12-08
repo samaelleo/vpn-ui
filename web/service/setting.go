@@ -87,6 +87,7 @@ var defaultValueMap = map[string]string{
 	"externalTrafficInformEnable": "false",
 	"externalTrafficInformURI":    "",
 	"xrayOutboundTestUrl":         "https://www.google.com/generate_204",
+	"panelUpdateProxyOutbound":    "",
 	"geofileAutoUpdate":           "true",
 	// Serve the pre-redesign inbound dialog instead of the rail one. Panel-wide,
 	// not per browser: operators asked for it back for their whole team, and a
@@ -323,6 +324,14 @@ func (s *SettingService) GetXrayOutboundTestUrl() (string, error) {
 
 func (s *SettingService) SetXrayOutboundTestUrl(url string) error {
 	return s.setString("xrayOutboundTestUrl", url)
+}
+
+func (s *SettingService) GetPanelUpdateProxyOutbound() (string, error) {
+	tag, err := s.getString("panelUpdateProxyOutbound")
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(tag), nil
 }
 
 func (s *SettingService) GetListen() (string, error) {

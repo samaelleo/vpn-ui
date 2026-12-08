@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -288,7 +287,13 @@ func StagePanelBinaryFromURL(rawURL string) (StagedPanelInfo, error) {
 	}
 	req.Header.Set("User-Agent", "vpn-ui")
 
-	resp, err := panelFetchClient().Do(req)
+	client, cleanup, err := (&OutboundService{}).NewUpdateHTTPClient(0)
+	if err != nil {
+		return info, fmt.Errorf("failed to initialize update proxy: %w", err)
+	}
+	defer cleanup()
+
+	resp, err := client.Do(req)
 	if err != nil {
 		return info, fmt.Errorf("downloading from that URL failed: %w", err)
 	}
@@ -369,20 +374,6 @@ func validatePanelBinaryURL(raw string) (string, error) {
 		return "", errors.New("that URL has no host")
 	}
 	return u.String(), nil
-}
-
-// panelFetchClient is the client StagePanelBinaryFromURL downloads with. Stall guards
-// only, no overall deadline: the context carries that. Proxy settings are taken from
-// the environment, which is how a panel behind one already reaches GitHub.
-func panelFetchClient() *http.Client {
-	return &http.Client{
-		Transport: &http.Transport{
-			Proxy:                 http.ProxyFromEnvironment,
-			DialContext:           (&net.Dialer{Timeout: 15 * time.Second}).DialContext,
-			TLSHandshakeTimeout:   15 * time.Second,
-			ResponseHeaderTimeout: 30 * time.Second,
-		},
-	}
 }
 
 // StagedPanelBinaryInfo reports what is waiting, if anything.

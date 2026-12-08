@@ -75,6 +75,24 @@
                 </a-select>
             </template>
         </a-setting-list-item>
+        <a-setting-list-item paddings="small">
+            <template #title>{{ i18n "pages.settings.panelUpdateProxyOutbound" }}</template>
+            <template #description>{{ i18n "pages.settings.panelUpdateProxyOutboundDesc" }}</template>
+            <template #control>
+                <a-select v-model="allSetting.panelUpdateProxyOutbound" show-search allow-clear
+                    @change="v => { if (v === undefined) allSetting.panelUpdateProxyOutbound = ''; }"
+                    :dropdown-class-name="themeSwitcher.currentTheme" :style="{ width: '100%' }">
+                    <a-select-option value="">{{ i18n "pages.settings.panelUpdateProxyDirect" }}</a-select-option>
+                    <a-select-option v-if="allSetting.panelUpdateProxyOutbound && !updateProxyOutbounds.some(o => o.tag === allSetting.panelUpdateProxyOutbound)"
+                        :value="allSetting.panelUpdateProxyOutbound">
+                        [[ allSetting.panelUpdateProxyOutbound ]]
+                    </a-select-option>
+                    <a-select-option v-for="ob in updateProxyOutbounds" :key="ob.tag" :value="ob.tag">
+                        [[ ob.tag ]] ([[ ob.protocol ]])
+                    </a-select-option>
+                </a-select>
+            </template>
+        </a-setting-list-item>
     </a-collapse-panel>
     <a-collapse-panel key="2" header='{{ i18n "pages.settings.notifications" }}'>
         <a-setting-list-item paddings="small">

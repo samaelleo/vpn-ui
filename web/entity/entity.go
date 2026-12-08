@@ -26,8 +26,9 @@ type AllSetting struct {
 	WebPort       int    `json:"webPort" form:"webPort"`             // Web server port number
 	WebCertFile   string `json:"webCertFile" form:"webCertFile"`     // Path to SSL certificate file for web server
 	WebKeyFile    string `json:"webKeyFile" form:"webKeyFile"`       // Path to SSL private key file for web server
-	WebBasePath   string `json:"webBasePath" form:"webBasePath"`     // Base path for web panel URLs
-	SessionMaxAge int    `json:"sessionMaxAge" form:"sessionMaxAge"` // Session maximum age in minutes
+	WebBasePath              string `json:"webBasePath" form:"webBasePath"`                           // Base path for web panel URLs
+	SessionMaxAge            int    `json:"sessionMaxAge" form:"sessionMaxAge"`                       // Session maximum age in minutes
+	PanelUpdateProxyOutbound string `json:"panelUpdateProxyOutbound" form:"panelUpdateProxyOutbound"` // Optional Xray outbound tag for proxying panel update & geofile downloads
 
 	// UI settings
 	PageSize    int    `json:"pageSize" form:"pageSize"`       // Number of items per page in lists

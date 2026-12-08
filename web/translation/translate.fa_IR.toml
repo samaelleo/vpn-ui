@@ -751,6 +751,9 @@
 "information" = "اطلاعات"
 "language" = "زبان"
 "telegramBotLanguage" = "زبان ربات تلگرام"
+"panelUpdateProxyOutbound" = "پروکسی دانلود بروزرسانی (Outbound)"
+"panelUpdateProxyOutboundDesc" = "بررسی نسخه جدید، دانلود بروزرسانی پنل و فایل‌های Geo را از مسیر یک Outbound انتخابی انجام می‌دهد (مفید در سرورهای دارای محدودیت اینترنت). بلافاصله پس از ذخیره اعمال می‌شود."
+"panelUpdateProxyDirect" = "مستقیم (بدون پروکسی)"
 
 [pages.xray]
 "title" = "پیکربندی ایکس‌ری"

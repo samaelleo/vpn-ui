@@ -60,6 +60,7 @@ func (a *SettingController) initRouter(g *gin.RouterGroup) {
 
 	g.POST("/all", a.getAllSetting)
 	g.POST("/update", a.updateSetting)
+	g.GET("/updateProxyOutbounds", a.getUpdateProxyOutbounds)
 	g.POST("/updateUser", a.updateUser)
 	g.POST("/twoFactor", a.updateTwoFactor)
 	g.POST("/restartPanel", a.restartPanel)
@@ -261,4 +262,9 @@ func (a *SettingController) updateTwoFactor(c *gin.Context) {
 		return
 	}
 	jsonMsg(c, I18nWeb(c, "pages.settings.security.twoFactor"), nil)
+}
+
+// getUpdateProxyOutbounds lists available Xray outbounds for proxying update downloads.
+func (a *SettingController) getUpdateProxyOutbounds(c *gin.Context) {
+	jsonObj(c, (&service.OutboundService{}).ListProxyOutboundOptions(), nil)
 }

@@ -446,7 +446,17 @@ func downloadGeofile(entry geofileEntry, maxTime time.Duration) error {
 		}
 	}
 
-	resp, err := geofileHTTPClient.Do(req)
+	client := geofileHTTPClient
+	if proxyTag, _ := (&SettingService{}).GetPanelUpdateProxyOutbound(); proxyTag != "" && !strings.EqualFold(proxyTag, "direct") {
+		proxiedClient, cleanup, perr := (&OutboundService{}).NewUpdateHTTPClient(0)
+		if perr != nil {
+			return common.NewErrorf("Failed to initialize proxy outbound %q for Geofile %s: %v", proxyTag, entry.URL, perr)
+		}
+		defer cleanup()
+		client = proxiedClient
+	}
+
+	resp, err := client.Do(req)
 	if err != nil {
 		return common.NewErrorf("Failed to download Geofile from %s: %v", entry.URL, err)
 	}

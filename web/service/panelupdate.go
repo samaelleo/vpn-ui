@@ -89,7 +89,12 @@ func (s *ServerService) CheckPanelUpdate() (*PanelUpdateInfo, error) {
 	cur := config.GetVersion()
 	info := &PanelUpdateInfo{Current: cur, Latest: cur}
 
-	client := &http.Client{Timeout: 10 * time.Second}
+	client, cleanup, err := (&OutboundService{}).NewUpdateHTTPClient(20 * time.Second)
+	if err != nil {
+		return info, err
+	}
+	defer cleanup()
+
 	req, err := http.NewRequest(http.MethodGet, panelLatestAPI, nil)
 	if err != nil {
 		return info, err
@@ -466,7 +471,12 @@ func (s *ServerService) CancelPanelUpdate() error {
 
 // DownloadPanelBinary streams url into dst (0755), aborting if ctx is cancelled.
 func DownloadPanelBinary(ctx context.Context, dst, url string) error {
-	client := &http.Client{Timeout: 5 * time.Minute}
+	client, cleanup, err := (&OutboundService{}).NewUpdateHTTPClient(30 * time.Minute)
+	if err != nil {
+		return err
+	}
+	defer cleanup()
+
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return err

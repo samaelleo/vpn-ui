@@ -84,6 +84,8 @@ func TestEditedTemplatesParse(t *testing.T) {
 		"html/settings/xray/subs.html",
 		"html/settings/xray/outbounds.html",
 		"html/settings/panel/subscription/general.html",
+		"html/settings/panel/general.html",
+		"html/settings.html",
 		"html/settings/panel/subscription/subpage.html",
 		"html/settings/panel/subscription/subpage_modern.html",
 		"html/settings/panel/subscription/subpage_aurora.html",

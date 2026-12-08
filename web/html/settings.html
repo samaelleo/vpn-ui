@@ -214,6 +214,7 @@
       entryProtocol: null,
       entryIsIP: false,
       user: {},
+      updateProxyOutbounds: [],
       serviceState: { available: null, name: 'vpn-ui', installed: false, enabled: false, active: false, unit: '', defaultUnit: '', exePath: '' },
       serviceSaving: false,
       serviceLog: '',
@@ -1186,6 +1187,14 @@
           this.inboundOptions = [];
         }
       },
+      async loadUpdateProxyOutbounds() {
+        const msg = await HttpUtil.get("/panel/setting/updateProxyOutbounds");
+        if (msg && msg.success && Array.isArray(msg.obj)) {
+          this.updateProxyOutbounds = msg.obj;
+        } else {
+          this.updateProxyOutbounds = [];
+        }
+      },
       async updateAllSetting() {
         this.loading(true);
         const msg = await HttpUtil.post("/panel/setting/update", this.allSetting);
@@ -1533,6 +1542,7 @@
       this.entryIsIP = this._isIp(this.entryHost);
       await this.getAllSetting();
       await this.loadInboundTags();
+      await this.loadUpdateProxyOutbounds();
       await this.loadServiceState();
       await this.loadServiceLog();
       await this.loadSslStatus();
