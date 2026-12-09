@@ -83,9 +83,10 @@
     <a-form-item label='User'>
       <a-select
         v-model="ruleModal.rule.user"
-        mode="tags"
+        mode="multiple"
+        show-search
         allow-clear
-        :token-separators="[',']"
+        option-filter-prop="children"
         placeholder="e.g. email address"
         :dropdown-class-name="themeSwitcher.currentTheme"
       >
