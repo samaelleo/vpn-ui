@@ -219,6 +219,22 @@ func requireXrayOrOverviewManage() gin.HandlerFunc {
 	}
 }
 
+// requireInboundModify gates routes that discover/probe/launch inbound test labs to inbound admins.
+func requireInboundModify() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		user := session.GetLoginUser(c)
+		if user == nil {
+			deny(c, http.StatusUnauthorized, "pages.login.loginAgain", c.GetString("base_path"))
+			return
+		}
+		if user.Can(model.PermCreateInbound) || user.Can(model.PermEditInbound) {
+			c.Next()
+			return
+		}
+		deny(c, http.StatusForbidden, "pages.admins.forbidden", landingPath(c))
+	}
+}
+
 // requireOverviewAccess gates the overview page for both roles.
 //
 // A reseller used to be turned away inside the handler instead. Same outcome, but

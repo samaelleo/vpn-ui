@@ -1138,6 +1138,17 @@
                     this.realityTestLoading = false;
                 }
             },
+            openRealityWizard() {
+                if (typeof realityWizardModal === "undefined") return;
+                realityWizardModal.open({
+                    onApply: (domain) => {
+                        if (!domain || !this.inbound?.stream?.reality) return;
+                        this.inbound.stream.reality.target = domain + ":443";
+                        this.inbound.stream.reality.serverNames = domain;
+                        this.clearRealityTest();
+                    },
+                });
+            },
             async getNewEchCert() {
                 inModal.loading(true);
                 const msg = await HttpUtil.post("/panel/api/server/getNewEchCert", {

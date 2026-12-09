@@ -654,6 +654,7 @@ func (s *Server) Stop() error {
 	// daemons), so they outlive the panel unless they are taken down explicitly.
 	s.vpnOutboundService.StopAll()
 	s.radiusService.Stop()
+	service.StopRealityLab()
 	s.xrayService.StopXray()
 	if s.cron != nil {
 		s.cron.Stop()

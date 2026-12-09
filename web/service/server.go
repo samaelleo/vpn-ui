@@ -1727,6 +1727,10 @@ func (s *ServerService) TestRealityTarget(rawTarget, rawSNI string) (*RealityTar
 }
 
 func testRealityTarget(rawTarget, rawSNI string, rootCAs *x509.CertPool) (*RealityTargetTestResult, error) {
+	return probeRealityTargetCtx(context.Background(), rawTarget, rawSNI, rootCAs, 8*time.Second)
+}
+
+func probeRealityTargetCtx(parentCtx context.Context, rawTarget, rawSNI string, rootCAs *x509.CertPool, timeout time.Duration) (*RealityTargetTestResult, error) {
 	dialAddr, serverName, err := normalizeRealityTarget(rawTarget, rawSNI)
 	if err != nil {
 		return nil, err
@@ -1737,11 +1741,11 @@ func testRealityTarget(rawTarget, rawSNI string, rootCAs *x509.CertPool) (*Reali
 		ServerName: serverName,
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	ctx, cancel := context.WithTimeout(parentCtx, timeout)
 	defer cancel()
 
 	start := time.Now()
-	dialer := &stdnet.Dialer{Timeout: 8 * time.Second}
+	dialer := &stdnet.Dialer{Timeout: timeout}
 	rawConn, err := dialer.DialContext(ctx, "tcp", dialAddr)
 	if err != nil {
 		res.LatencyMs = time.Since(start).Milliseconds()

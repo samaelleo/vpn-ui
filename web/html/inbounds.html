@@ -129,6 +129,11 @@
                         </a-menu-item>
                       </a-menu>
                     </a-dropdown>
+                    {{ if or .perms.createInbound .perms.editInbound }}
+                    <a-button icon="compass" @click="openRealityWizard">
+                      <template v-if="!isMobile">Reality Wizard</template>
+                    </a-button>
+                    {{ end }}
                     <!-- Inbound-scoped only. Everything that acts on ACCOUNTS moved
                          to the Clients page, including the bulk operations and the
                          account exports that used to sit here. -->
@@ -661,6 +666,7 @@
 {{template "modals/inboundInfoModal"}}
 {{template "modals/smartdnsIpsModal"}}
 {{template "modals/geoCategoriesModal"}}
+{{template "modals/realityWizardModal"}}
 <script>
   // Five columns of content, plus the checkbox and the menu.
   //
@@ -1278,6 +1284,36 @@
           },
           isEdit: false
         });
+      },
+      openRealityWizard() {
+        if (typeof realityWizardModal !== 'undefined') {
+          realityWizardModal.open({});
+        }
+      },
+      openAddRealityInbound(domain) {
+        const inbound = new Inbound();
+        inbound.protocol = Protocols.VLESS;
+        inbound.port = 443;
+        inbound.stream.security = 'reality';
+        if (domain) {
+          inbound.stream.reality.target = `${domain}:443`;
+          inbound.stream.reality.serverNames = domain;
+        }
+        inModal.show({
+          title: '{{ i18n "pages.inbounds.addInbound"}}',
+          okText: '{{ i18n "create"}}',
+          cancelText: '{{ i18n "close" }}',
+          inbound: inbound,
+          confirm: async (inbound, dbInbound) => {
+            await this.addInbound(inbound, dbInbound, inModal);
+          },
+          isEdit: false
+        });
+        inModal.inbound.startEmpty = true;
+        inModal.inbound.clearClients();
+        if (typeof inboundModalVueInstance !== 'undefined' && inboundModalVueInstance && !inModal.inbound.stream.reality.privateKey) {
+          inboundModalVueInstance.getNewX25519Cert();
+        }
       },
       openEditInbound(dbInboundId) {
         dbInbound = this.dbInbounds.find(row => row.id === dbInboundId);

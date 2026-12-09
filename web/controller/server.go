@@ -134,6 +134,17 @@ func (a *ServerController) initRouter(g *gin.RouterGroup) {
 	g.POST("/importForeignDB", requireOverviewManage(), a.importForeignDB)
 	g.POST("/getNewEchCert", a.getNewEchCert)
 	g.POST("/testRealityTarget", a.testRealityTarget)
+
+	rw := g.Group("/realityWizard")
+	rw.Use(requireInboundModify())
+	rw.POST("/discover", a.realityWizardDiscover)
+	rw.POST("/parseDomains", a.realityWizardParseDomains)
+	rw.POST("/scanStart", a.realityWizardScanStart)
+	rw.GET("/scanStatus", a.realityWizardScanStatus)
+	rw.POST("/scanStop", a.realityWizardScanStop)
+	rw.POST("/labStart", a.realityWizardLabStart)
+	rw.GET("/labStatus", a.realityWizardLabStatus)
+	rw.POST("/labStop", a.realityWizardLabStop)
 }
 
 // refreshStatus updates the cached server status and collects CPU history.
@@ -781,6 +792,77 @@ func (a *ServerController) testRealityTarget(c *gin.Context) {
 		return
 	}
 	jsonObj(c, res, nil)
+}
+
+func collectPostedDomains(c *gin.Context) []string {
+	var all []string
+	for _, v := range c.PostFormArray("domains") {
+		all = append(all, v)
+	}
+	if txt := c.PostForm("domainsText"); txt != "" {
+		all = append(all, service.ParseRealityCandidateText(txt, 500)...)
+	}
+	return all
+}
+
+func (a *ServerController) realityWizardDiscover(c *gin.Context) {
+	mode := c.PostForm("mode")
+	input := c.PostForm("input")
+	res, err := a.serverService.DiscoverRealityCandidates(mode, input)
+	if err != nil {
+		jsonMsg(c, "reality discover", err)
+		return
+	}
+	jsonObj(c, res, nil)
+}
+
+func (a *ServerController) realityWizardParseDomains(c *gin.Context) {
+	raw := c.PostForm("text")
+	domains := service.ParseRealityCandidateText(raw, 500)
+	jsonObj(c, map[string]any{"domains": domains}, nil)
+}
+
+func (a *ServerController) realityWizardScanStart(c *gin.Context) {
+	domains := collectPostedDomains(c)
+	excludeCF := c.PostForm("excludeCloudflare") != "false" && c.PostForm("excludeCloudflare") != "0"
+	st, err := a.serverService.StartRealityScan(domains, excludeCF)
+	if err != nil {
+		jsonMsg(c, "start reality scan", err)
+		return
+	}
+	jsonObj(c, st, nil)
+}
+
+func (a *ServerController) realityWizardScanStatus(c *gin.Context) {
+	jsonObj(c, a.serverService.GetRealityScanStatus(), nil)
+}
+
+func (a *ServerController) realityWizardScanStop(c *gin.Context) {
+	jsonObj(c, a.serverService.StopRealityScan(), nil)
+}
+
+func (a *ServerController) realityWizardLabStart(c *gin.Context) {
+	domains := collectPostedDomains(c)
+	port, err := strconv.Atoi(strings.TrimSpace(c.DefaultPostForm("port", "8443")))
+	if err != nil {
+		jsonMsg(c, "start reality lab", fmt.Errorf("invalid port"))
+		return
+	}
+	publicHost := c.PostForm("host")
+	st, err := a.serverService.StartRealityLab(domains, port, publicHost)
+	if err != nil {
+		jsonMsg(c, "start reality lab", err)
+		return
+	}
+	jsonObj(c, st, nil)
+}
+
+func (a *ServerController) realityWizardLabStatus(c *gin.Context) {
+	jsonObj(c, a.serverService.GetRealityLabStatus(), nil)
+}
+
+func (a *ServerController) realityWizardLabStop(c *gin.Context) {
+	jsonObj(c, a.serverService.StopRealityLab(), nil)
 }
 
 // getNewVlessEnc generates a new VLESS encryption key.

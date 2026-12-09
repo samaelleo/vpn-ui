@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"text/template"
 	"time"
 
@@ -46,6 +47,21 @@ func (a *IndexController) initRouter(g *gin.RouterGroup) {
 
 	g.POST("/login", a.login)
 	g.POST("/getTwoFactorEnable", a.getTwoFactorEnable)
+	g.GET("/reality-test/:token", a.realityTestSub)
+}
+
+func (a *IndexController) realityTestSub(c *gin.Context) {
+	token := strings.TrimSpace(c.Param("token"))
+	raw := c.Query("raw") == "1" || c.Query("raw") == "true"
+	body, ok := service.GetRealityLabSubscription(token, raw)
+	if !ok {
+		c.String(http.StatusNotFound, "not found")
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	c.Header("Subscription-Userinfo", "upload=0; download=0; total=0; expire=0")
+	c.Header("Profile-Title", "Reality Test Lab")
+	c.String(http.StatusOK, body)
 }
 
 // index handles the root route, redirecting logged-in users to the panel or showing the login page.

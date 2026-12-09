@@ -23,6 +23,7 @@
         <div :style="{ display: 'flex', gap: '8px', alignItems: 'center' }">
             <a-input v-model.trim="inbound.stream.reality.target" @input="clearRealityTest" style="flex: 1;"></a-input>
             <a-button type="default" icon="thunderbolt" :loading="realityTestLoading" @click="testRealityTarget">TLS 1.3</a-button>
+            <a-button type="default" icon="compass" @click="openRealityWizard">Wizard</a-button>
         </div>
         <div v-if="realityTestResult" :style="{ marginTop: '6px' }">
             <a-alert
