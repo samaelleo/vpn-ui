@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.9.29 — 2026-12-09
+
+### ✨ New: 4-Step REALITY Domain Finder & Live Test Lab Wizard
+- **Domain Discovery & Bulk Probe (`web/service/reality_wizard.go`, `web/service/server.go`, `web/service/reality_wizard_test.go`):** Added multi-source candidate discovery (neighbor `/24` port-443 TLS certificate SAN + PTR scanner, curated non-Cloudflare preset packs, `crt.sh` subdomain fetcher, and Tranco CSV / `.txt` parser) paired with a concurrent server-side scanner checking TLS 1.3, HTTP/2 (`h2`) ALPN, certificate validity, latency, and Cloudflare IP-range exclusion.
+- **Isolated Live Test Lab & SNI Multiplexer (`web/service/reality_wizard.go`, `web/controller/server.go`, `web/controller/permission.go`, `web/controller/index.go`, `web/web.go`, `web/controller/reality_wizard_perm_test.go`):** Added an isolated temporary Xray + Go ClientHello SNI multiplexer on a chosen port (with 2-hour TTL, live per-SNI hit counters, shutdown cleanup, and `/reality-test/:token` temporary subscription endpoint) gated behind `requireInboundModify` (`PermCreateInbound || PermEditInbound`).
+- **Wizard Modal & Integration (`reality_wizard_modal.html`, `reality_settings.html`, `inbound_modal.html`, `inbounds.html`):** Added a 4-step `<a-steps>` wizard accessible from both the Inbounds toolbar and the VLESS REALITY `Target` row, featuring live progress, top-15 selection, QR code / subscription link export, and one-click winner application or pre-filled VLESS REALITY inbound creation.
+
 ## v1.9.28 — 2026-12-09
 
 ### ✨ New: VLESS REALITY Target TLS 1.3 Tester & Expanded Sample Targets
