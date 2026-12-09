@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.9.28 — 2026-12-09
+
+### ✨ New: VLESS REALITY Target TLS 1.3 Tester & Expanded Sample Targets
+- **Backend Probe (`web/service/server.go`, `web/controller/server.go`, `web/service/reality_test.go`):** Added `POST /panel/api/server/testRealityTarget` (`TestRealityTarget`) to verify from the VPS host whether a REALITY target/SNI supports TLS 1.3, HTTP/2 (`h2`) ALPN, and valid certificate matching, reporting cipher suite, certificate expiry, remote IP, and handshake latency.
+- **UI & Sample Targets (`reality_settings.html`, `inbound_modal.html`, `reality_targets.js`):** Added a **TLS 1.3** check button and inline status alert next to **Target**, expanded `REALITY_TARGETS` with clean high-availability endpoints (`fonts.googleapis.com`, `ajax.googleapis.com`, `fonts.gstatic.com`, `dl.google.com`, `updates.cdn-apple.com`, `www.microsoft.com`, `learn.microsoft.com`, `www.samsung.com`, `www.cisco.com`, `www.adobe.com`), and avoided repeating the current target on randomization.
+
+### 🐛 Fixes (Xray Routing Rules)
+- **User Selector (`xray_rule_modal.html`):** Switched the routing rule **User** dropdown from `mode="tags"` to `mode="multiple"` with `show-search` and `option-filter-prop="children"` so typed search text no longer appears as a duplicate/selectable custom option alongside matching users.
+
 ## v1.9.27 — 2026-12-08
 
 ### ✨ New: Update & Geofile Download Proxy via Xray Outbound
