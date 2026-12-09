@@ -189,6 +189,10 @@
             // section.
             this.section = "identity";
             this.counts = {};
+            if (typeof inboundModalVueInstance !== "undefined" && inboundModalVueInstance) {
+                inboundModalVueInstance.realityTestLoading = false;
+                inboundModalVueInstance.realityTestResult = null;
+            }
         },
         close() {
             inModal.visible = false;
@@ -252,6 +256,8 @@
             inModal: inModal,
             delayedStart: false,
             ikev2CertWarning: "",
+            realityTestLoading: false,
+            realityTestResult: null,
             smartDnsOutbounds: [],
             smartDnsMetaLoaded: false,
             smartDnsPresetOptions: [
@@ -1103,9 +1109,33 @@
             },
             randomizeRealityTarget() {
                 if (typeof getRandomRealityTarget !== "undefined") {
-                    const randomTarget = getRandomRealityTarget();
+                    const randomTarget = getRandomRealityTarget(this.inbound.stream.reality.target);
                     this.inbound.stream.reality.target = randomTarget.target;
                     this.inbound.stream.reality.serverNames = randomTarget.sni;
+                    this.realityTestResult = null;
+                }
+            },
+            clearRealityTest() {
+                this.realityTestResult = null;
+            },
+            async testRealityTarget() {
+                const target = (this.inbound?.stream?.reality?.target || "").trim();
+                const sni = (this.inbound?.stream?.reality?.serverNames || "").trim();
+                if (!target) {
+                    return;
+                }
+                this.realityTestLoading = true;
+                this.realityTestResult = null;
+                try {
+                    const msg = await HttpUtil.post("/panel/api/server/testRealityTarget", {
+                        target: target,
+                        sni: sni,
+                    });
+                    if (msg && msg.success && msg.obj) {
+                        this.realityTestResult = msg.obj;
+                    }
+                } finally {
+                    this.realityTestLoading = false;
                 }
             },
             async getNewEchCert() {

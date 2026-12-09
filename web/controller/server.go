@@ -133,6 +133,7 @@ func (a *ServerController) initRouter(g *gin.RouterGroup) {
 	g.POST("/importDB", requireOverviewManage(), a.importDB)
 	g.POST("/importForeignDB", requireOverviewManage(), a.importForeignDB)
 	g.POST("/getNewEchCert", a.getNewEchCert)
+	g.POST("/testRealityTarget", a.testRealityTarget)
 }
 
 // refreshStatus updates the cached server status and collects CPU history.
@@ -768,6 +769,18 @@ func (a *ServerController) getNewEchCert(c *gin.Context) {
 		return
 	}
 	jsonObj(c, cert, nil)
+}
+
+// testRealityTarget checks whether a REALITY target supports TLS 1.3 and HTTP/2.
+func (a *ServerController) testRealityTarget(c *gin.Context) {
+	target := c.PostForm("target")
+	sni := c.PostForm("sni")
+	res, err := a.serverService.TestRealityTarget(target, sni)
+	if err != nil {
+		jsonMsg(c, "test reality target", err)
+		return
+	}
+	jsonObj(c, res, nil)
 }
 
 // getNewVlessEnc generates a new VLESS encryption key.

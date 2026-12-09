@@ -3,10 +3,14 @@ package service
 import (
 	"bufio"
 	"bytes"
+	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"fmt"
 	"io"
 	"mime/multipart"
+	stdnet "net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -1643,4 +1647,139 @@ func (s *ServerService) GetNewmlkem768() (any, error) {
 	}
 
 	return keyPair, nil
+}
+
+// RealityTargetTestResult holds the outcome of probing a REALITY target for TLS 1.3 and HTTP/2.
+type RealityTargetTestResult struct {
+	Target      string `json:"target"`
+	ServerName  string `json:"serverName"`
+	RemoteAddr  string `json:"remoteAddr,omitempty"`
+	TLS13       bool   `json:"tls13"`
+	TLSVersion  string `json:"tlsVersion"`
+	ALPN        string `json:"alpn"`
+	H2          bool   `json:"h2"`
+	CipherSuite string `json:"cipherSuite,omitempty"`
+	CertSubject string `json:"certSubject,omitempty"`
+	CertExpiry  string `json:"certExpiry,omitempty"`
+	LatencyMs   int64  `json:"latencyMs"`
+	Compatible  bool   `json:"compatible"`
+	Error       string `json:"error,omitempty"`
+}
+
+func normalizeRealityTarget(rawTarget, rawSNI string) (dialAddr, serverName string, err error) {
+	t := strings.TrimSpace(rawTarget)
+	t = strings.TrimPrefix(t, "https://")
+	t = strings.TrimPrefix(t, "http://")
+	if idx := strings.IndexByte(t, '/'); idx >= 0 {
+		t = t[:idx]
+	}
+	t = strings.TrimSpace(t)
+	if t == "" {
+		return "", "", common.NewError("target is required")
+	}
+
+	host, port, splitErr := stdnet.SplitHostPort(t)
+	if splitErr != nil {
+		// Accept a bare host (or bracketed IPv6) and default to port 443.
+		host = strings.Trim(t, "[]")
+		port = "443"
+	}
+	host = strings.TrimSpace(host)
+	if host == "" {
+		return "", "", common.NewError("target host is empty")
+	}
+	p, convErr := strconv.Atoi(port)
+	if convErr != nil || p <= 0 || p > 65535 {
+		return "", "", fmt.Errorf("invalid target port: %s", port)
+	}
+	dialAddr = stdnet.JoinHostPort(host, strconv.Itoa(p))
+
+	for _, part := range strings.Split(rawSNI, ",") {
+		if trimmed := strings.TrimSpace(part); trimmed != "" {
+			serverName = trimmed
+			break
+		}
+	}
+	if serverName == "" {
+		serverName = host
+	}
+	return dialAddr, serverName, nil
+}
+
+func formatTLSVersion(v uint16) string {
+	switch v {
+	case tls.VersionTLS13:
+		return "TLS 1.3"
+	case tls.VersionTLS12:
+		return "TLS 1.2"
+	case tls.VersionTLS11:
+		return "TLS 1.1"
+	case tls.VersionTLS10:
+		return "TLS 1.0"
+	default:
+		return fmt.Sprintf("0x%04x", v)
+	}
+}
+
+// TestRealityTarget dials target from the panel host and checks TLS 1.3, h2 ALPN, and cert validity.
+func (s *ServerService) TestRealityTarget(rawTarget, rawSNI string) (*RealityTargetTestResult, error) {
+	return testRealityTarget(rawTarget, rawSNI, nil)
+}
+
+func testRealityTarget(rawTarget, rawSNI string, rootCAs *x509.CertPool) (*RealityTargetTestResult, error) {
+	dialAddr, serverName, err := normalizeRealityTarget(rawTarget, rawSNI)
+	if err != nil {
+		return nil, err
+	}
+
+	res := &RealityTargetTestResult{
+		Target:     dialAddr,
+		ServerName: serverName,
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+
+	start := time.Now()
+	dialer := &stdnet.Dialer{Timeout: 8 * time.Second}
+	rawConn, err := dialer.DialContext(ctx, "tcp", dialAddr)
+	if err != nil {
+		res.LatencyMs = time.Since(start).Milliseconds()
+		res.Error = err.Error()
+		return res, nil
+	}
+	defer rawConn.Close()
+
+	res.RemoteAddr = rawConn.RemoteAddr().String()
+	tlsConn := tls.Client(rawConn, &tls.Config{
+		ServerName: serverName,
+		RootCAs:    rootCAs,
+		NextProtos: []string{"h2", "http/1.1"},
+		MinVersion: tls.VersionTLS12,
+		MaxVersion: tls.VersionTLS13,
+	})
+	if err := tlsConn.HandshakeContext(ctx); err != nil {
+		res.LatencyMs = time.Since(start).Milliseconds()
+		res.Error = err.Error()
+		return res, nil
+	}
+
+	res.LatencyMs = time.Since(start).Milliseconds()
+	cs := tlsConn.ConnectionState()
+	res.TLS13 = cs.Version == tls.VersionTLS13
+	res.TLSVersion = formatTLSVersion(cs.Version)
+	res.ALPN = cs.NegotiatedProtocol
+	res.H2 = cs.NegotiatedProtocol == "h2"
+	res.CipherSuite = tls.CipherSuiteName(cs.CipherSuite)
+	if len(cs.PeerCertificates) > 0 {
+		cert := cs.PeerCertificates[0]
+		subject := cert.Subject.CommonName
+		if subject == "" && len(cert.DNSNames) > 0 {
+			subject = cert.DNSNames[0]
+		}
+		res.CertSubject = subject
+		res.CertExpiry = cert.NotAfter.UTC().Format("2006-01-02")
+	}
+	res.Compatible = res.TLS13 && res.H2
+	return res, nil
 }
