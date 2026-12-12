@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.9.32 — 2026-12-12
+
+### ✨ Improved: Subscription Web Page UX (Xray-Only Links + Structured VPN Credential Cards)
+- **Backend Web View Split (`sub/subWebData.go`, `sub/subController.go`, `sub/subWebData_test.go`):** Filtered the browser subscription page's Individual Links list to display only real proxy/Xray protocols (`vmess`, `vless`, `trojan`, `shadowsocks`, `hysteria/2`, `anytls`, `tuic`, `naive`), keeping raw app subscription output (`GetSubs`) unchanged. Added structured `VpnCredentialCard` generation for non-Xray VPN protocols (`L2TP/IPsec`, `IKEv2`, `Cisco OpenConnect`, `SSTP`, `PPTP`, `OpenVPN`, `SSH`, and `Telegram MTProto` with one-click `tg://` link and `externalProxy` support), while file-based VPNs (`OpenVPN`, `WireGuard`, `AmneziaWG`) stay cleanly under Config Files.
+- **All 4 Themes & i18n (`web/assets/js/subscription.js`, `subpage.html`, `subpage_modern.html`, `subpage_aurora.html`, `subpage_liquid_glass.html`, `web/translation/*.toml`):** Added theme-native **VPN Connection Credentials** boxes with click-to-copy fields (Server, Username, Password, PSK, Secret), Copy All button, Telegram quick-open button, and Android IKEv2 identifier hint across all 4 subscription themes and all 13 translation files.
+
 ## v1.9.31 — 2026-12-12
 
 ### ✨ New: Liquid Glass Subscription Page Theme
