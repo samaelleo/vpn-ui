@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.9.31 — 2026-12-12
+
+### ✨ New: Liquid Glass Subscription Page Theme
+- **Liquid Glass Template (`web/html/settings/panel/subscription/subpage_liquid_glass.html`):** Added a responsive Apple-inspired frosted/refractive Liquid Glass theme with animated ambient light orbs, specular glass borders, circular SVG remaining-traffic ring gauge, KPI tiles, dual Download/Upload progress bar, URL/JSON/Clash segmented tabs, QR code, Android/iOS quick import, searchable individual links, config file downloads, and Smart DNS Gateway support (full Light/Dark and RTL/LTR support).
+- **Theme Registration & i18n (`sub/sub.go`, `sub/subController.go`, `web/entity/entity.go`, `web/service/setting.go`, `web/html/settings/panel/subscription/general.html`, `web/translation/*.toml`, `web/template_parse_test.go`):** Registered `liquid-glass` as a selectable option in **Panel Settings → Subscription** (and `?theme=liquid-glass` preview query), updated all 13 translation files, and added template parse & SmartDNS render coverage.
+
 ## v1.9.30 — 2026-12-12
 
 ### ✨ New: Per-Row On/Off Toggle for Xray Routing Rules & Outbounds
