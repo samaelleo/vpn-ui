@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.9.30 — 2026-12-12
+
+### ✨ New: Per-Row On/Off Toggle for Xray Routing Rules & Outbounds
+- **Backend Safe Filtering (`web/service/xray_toggle.go`, `web/service/xray.go`, `web/service/outbound.go`, `web/service/xray_toggle_test.go`):** Added `"enabled": false` support for routing rules and outbounds. Disabled entries (along with rules targeting disabled outbounds, transitive `dialerProxy` chains, and disabled balancer `fallbackTag` references) are cleanly filtered out and the panel-only `"enabled"` key is stripped before building the live Xray config. Disabled outbounds are also skipped in batch speed tests and update proxy lists while protecting the internal `api` rule.
+- **UI Switches & Visual Feedback (`web/html/settings/xray/routing.html`, `web/html/settings/xray/outbounds.html`, `web/html/xray.html`):** Added an **Enable** On/Off switch column to both Routing Rules (desktop & mobile) and Outbounds tables, dimmed disabled rows, preserved disabled state across edits, and added a warning icon on enabled rules pointing to a disabled outbound.
+
+### 🐛 Fixes (OpenVPN)
+- **Host-Local IP Collision Avoidance & Dual-Mode Subnet Display (`main.go`, `ovpn_lease_test.go`, `web/html/form/protocol/openvpn.html`, `web/html/form/protocol_legacy/openvpn.html`):** Prevented OpenVPN client leases from colliding with host-local interface IPs (such as overlapping VPN outbound/WireGuard tunnel interfaces) and updated the OpenVPN inbound form to display both UDP and TCP IP pools clearly.
+
 ## v1.9.29 — 2026-12-09
 
 ### ✨ New: 4-Step REALITY Domain Finder & Live Test Lab Wizard
