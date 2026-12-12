@@ -611,6 +611,64 @@
     gap: 10px;
     margin-top: 12px;
   }
+
+  .sm-vpn-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 12px;
+  }
+
+  .sm-vpn-card {
+    padding: 14px 16px;
+    border-radius: 14px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .sm-vpn-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .sm-vpn-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    cursor: pointer;
+    transition: border-color var(--dur-fast) var(--ease);
+  }
+
+  .sm-vpn-row:hover {
+    border-color: var(--accent);
+  }
+
+  .sm-vpn-key {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text-3);
+    flex-shrink: 0;
+  }
+
+  .sm-vpn-val {
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    color: var(--text);
+    direction: ltr;
+    text-align: left;
+    word-break: break-all;
+    flex: 1;
+  }
 </style>
 {{ template "page/head_end" .}}
 
@@ -858,6 +916,62 @@
     </section>
     {{ end }}
 
+    <!-- VPN Connection Credentials -->
+    <section v-if="vpnCards && vpnCards.length > 0" class="sm-card">
+      <div class="sm-card-head">
+        <h2 class="sm-card-title">
+          <a-icon type="safety-certificate" style="color: var(--accent);"></a-icon>
+          <span>{{ i18n "subscription.vpnCredentials" }}</span>
+          <a-tag color="blue">[[ vpnCards.length ]]</a-tag>
+        </h2>
+      </div>
+      <div class="sm-vpn-grid">
+        <div v-for="(card, idx) in vpnCards" :key="'vpn-'+idx+'-'+card.protocol+'-'+card.server" class="sm-vpn-card">
+          <div class="sm-vpn-head">
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-width:0;">
+              <span class="sm-proto-badge">[[ card.label ]]</span>
+              <span v-if="card.remark" style="font-weight:600; font-size:13px;">[[ card.remark ]]</span>
+            </div>
+            <div style="display:flex; align-items:center; gap:6px;">
+              <a v-if="card.tgUrl" :href="card.tgUrl" class="ant-btn ant-btn-primary ant-btn-sm">
+                <a-icon type="link"></a-icon> {{ i18n "subscription.openInTelegram" }}
+              </a>
+              <a-button size="small" icon="copy" @click="copyVpnCard(card)">{{ i18n "subscription.copyAll" }}</a-button>
+            </div>
+          </div>
+
+          <div class="sm-vpn-row" @click="copy(vpnServerDisplay(card))">
+            <span class="sm-vpn-key">{{ i18n "subscription.serverAddress" }}</span>
+            <span class="sm-vpn-val">[[ vpnServerDisplay(card) ]]</span>
+            <a-icon type="copy" style="color: var(--text-3);"></a-icon>
+          </div>
+          <div v-if="card.username" class="sm-vpn-row" @click="copy(card.username)">
+            <span class="sm-vpn-key">{{ i18n "subscription.username" }}</span>
+            <span class="sm-vpn-val">[[ card.username ]]</span>
+            <a-icon type="copy" style="color: var(--text-3);"></a-icon>
+          </div>
+          <div v-if="card.password" class="sm-vpn-row" @click="copy(card.password)">
+            <span class="sm-vpn-key">{{ i18n "subscription.password" }}</span>
+            <span class="sm-vpn-val">[[ card.password ]]</span>
+            <a-icon type="copy" style="color: var(--text-3);"></a-icon>
+          </div>
+          <div v-if="card.psk" class="sm-vpn-row" @click="copy(card.psk)">
+            <span class="sm-vpn-key">PSK</span>
+            <span class="sm-vpn-val">[[ card.psk ]]</span>
+            <a-icon type="copy" style="color: var(--text-3);"></a-icon>
+          </div>
+          <div v-if="card.secret" class="sm-vpn-row" @click="copy(card.secret)">
+            <span class="sm-vpn-key">Secret</span>
+            <span class="sm-vpn-val">[[ card.secret ]]</span>
+            <a-icon type="copy" style="color: var(--text-3);"></a-icon>
+          </div>
+          <div v-if="card.hint" style="font-size:11.5px; color: var(--text-3);">
+            <a-icon type="info-circle"></a-icon> [[ card.hint ]]
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- Smart DNS Gateway -->
     <section v-if="smartDns && smartDns.enabled" class="sm-card">
       <div class="sm-card-head">
@@ -919,6 +1033,7 @@
   data-downloadbyte="{{ .downloadByte }}" data-uploadbyte="{{ .uploadByte }}" data-totalbyte="{{ .totalByte }}"
   data-datepicker="{{ .datepicker }}"
   data-subtitle="{{ .subTitle }}" data-support-url="{{ .subSupportUrl }}" data-announce="{{ .subAnnounce }}"
+  data-vpncards="{{ .vpnCardsJson }}"
   data-smartdns="{{ .smartDnsJson }}"
   data-dns-base-url="{{ .dnsBaseUrl }}"
   data-msg-copied='{{ i18n "copied" }}'

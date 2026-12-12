@@ -164,6 +164,7 @@ func TestSubpageSmartDnsJsonRendersAsAttributeObject(t *testing.T) {
 		"subClashUrl":   "",
 		"result":        []string{},
 		"configs":       nil,
+		"vpnCardsJson":  `[{"protocol":"ikev2","label":"IKEv2 / IPsec","server":"vpn.example.com","username":"u1","password":"p1"}]`,
 		"smartDnsJson":  `{"enabled":true,"currentIp":"198.51.100.7","isCurrentRegistered":false}`,
 		"dnsBaseUrl":    "https://example.com/sub/sub-1",
 		"subTitle":      "VPN Service",

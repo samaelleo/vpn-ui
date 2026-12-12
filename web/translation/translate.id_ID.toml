@@ -109,6 +109,11 @@
 "daysUnit" = "days"
 "hoursUnit" = "hours"
 "expiredLabel" = "Expired"
+"vpnCredentials" = "Kredensial Koneksi VPN"
+"serverAddress" = "Alamat Server"
+"username" = "Nama Pengguna"
+"password" = "Kata Sandi"
+"openInTelegram" = "Buka di Telegram"
 
 [menu]
 "navigation" = "Navigasi utama"

@@ -149,11 +149,18 @@ func (a *SUBController) subs(c *gin.Context) {
 				// Remove trailing slash if exists, add subId, then add trailing slash
 				basePathStr = strings.TrimRight(basePathStr, "/") + "/" + subId + "/"
 			}
-			page := a.subService.BuildPageData(subId, hostHeader, traffic, lastOnline, subs, subURL, subJsonURL, subClashURL, basePathStr)
+			webLinks, vpnCards := a.subService.GetWebViewLinksAndCards(subId, host)
+			page := a.subService.BuildPageData(subId, hostHeader, traffic, lastOnline, webLinks, subURL, subJsonURL, subClashURL, basePathStr)
 			// OpenVPN and WireGuard cannot be set up from a link: the page offers their
 			// config files as downloads. Rendered only for the browser view, since a
 			// subscription client has no use for them.
 			page.Configs = a.subService.ConfigLinks(subId, host, scheme, hostWithPort, a.subPath)
+			vpnCardsJSON := "[]"
+			if len(vpnCards) > 0 {
+				if raw, err := json.Marshal(vpnCards); err == nil {
+					vpnCardsJSON = string(raw)
+				}
+			}
 			smartDnsJSON := ""
 			if sd, _ := a.smartDnsService.GetSubDnsStatus(subId, service.ExtractTrustedClientIP(c.Request), host, scheme, hostWithPort, a.subPath); sd != nil {
 				if raw, err := json.Marshal(sd); err == nil {
@@ -213,6 +220,7 @@ func (a *SUBController) subs(c *gin.Context) {
 				"subClashUrl":   page.SubClashUrl,
 				"result":        page.Result,
 				"configs":       page.Configs,
+				"vpnCardsJson":  vpnCardsJSON,
 				"smartDnsJson":  smartDnsJSON,
 				"dnsBaseUrl":    dnsBaseUrl,
 				"subTitle":      subTitle,

@@ -271,6 +271,61 @@
                     </a-row>
                     {{ end }}
 
+                    <!-- VPN Connection Credentials (L2TP/IPsec, IKEv2, Cisco OpenConnect, SSTP, PPTP, OpenVPN, SSH, MTProto) -->
+                    <template v-if="vpnCards && vpnCards.length > 0">
+                        <a-divider>{{ i18n "subscription.vpnCredentials" }}</a-divider>
+                        <div v-for="(card, idx) in vpnCards" :key="'vpn-'+idx+'-'+card.protocol+'-'+card.server"
+                            style="margin-bottom: 14px; padding: 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-2);">
+                            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                                    <a-tag color="blue" style="margin:0; font-weight:700;">[[ card.label ]]</a-tag>
+                                    <span v-if="card.remark" style="font-weight:600; font-size:13px;">[[ card.remark ]]</span>
+                                </div>
+                                <div style="display:flex; align-items:center; gap:6px;">
+                                    <a v-if="card.tgUrl" :href="card.tgUrl" class="ant-btn ant-btn-primary ant-btn-sm">
+                                        <a-icon type="link"></a-icon> {{ i18n "subscription.openInTelegram" }}
+                                    </a>
+                                    <a-button size="small" icon="copy" @click="copyVpnCard(card)">{{ i18n "subscription.copyAll" }}</a-button>
+                                </div>
+                            </div>
+                            <a-descriptions bordered :column="1" size="small">
+                                <a-descriptions-item label='{{ i18n "subscription.serverAddress" }}'>
+                                    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                                        <span style="font-family:var(--font-mono); direction:ltr; word-break:break-all;">[[ vpnServerDisplay(card) ]]</span>
+                                        <a-button size="small" icon="copy" @click="copy(vpnServerDisplay(card))"></a-button>
+                                    </div>
+                                </a-descriptions-item>
+                                <a-descriptions-item v-if="card.username" label='{{ i18n "subscription.username" }}'>
+                                    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                                        <span style="font-family:var(--font-mono); direction:ltr; word-break:break-all;">[[ card.username ]]</span>
+                                        <a-button size="small" icon="copy" @click="copy(card.username)"></a-button>
+                                    </div>
+                                </a-descriptions-item>
+                                <a-descriptions-item v-if="card.password" label='{{ i18n "subscription.password" }}'>
+                                    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                                        <span style="font-family:var(--font-mono); direction:ltr; word-break:break-all;">[[ card.password ]]</span>
+                                        <a-button size="small" icon="copy" @click="copy(card.password)"></a-button>
+                                    </div>
+                                </a-descriptions-item>
+                                <a-descriptions-item v-if="card.psk" label="PSK">
+                                    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                                        <span style="font-family:var(--font-mono); direction:ltr; word-break:break-all;">[[ card.psk ]]</span>
+                                        <a-button size="small" icon="copy" @click="copy(card.psk)"></a-button>
+                                    </div>
+                                </a-descriptions-item>
+                                <a-descriptions-item v-if="card.secret" label="Secret">
+                                    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                                        <span style="font-family:var(--font-mono); direction:ltr; word-break:break-all;">[[ card.secret ]]</span>
+                                        <a-button size="small" icon="copy" @click="copy(card.secret)"></a-button>
+                                    </div>
+                                </a-descriptions-item>
+                            </a-descriptions>
+                            <div v-if="card.hint" style="margin-top:8px; font-size:12px; opacity:0.78;">
+                                <a-icon type="info-circle"></a-icon> [[ card.hint ]]
+                            </div>
+                        </div>
+                    </template>
+
                     <!-- Smart DNS Gateway: IP registration & DNS/DoT/DoH endpoints -->
                     <template v-if="smartDns && smartDns.enabled">
                         <a-divider>{{ i18n "subscription.smartdnsTitle" }}</a-divider>
@@ -379,6 +434,7 @@
     data-remained="{{ .remained }}" data-expire="{{ .expire }}" data-lastonline="{{ .lastOnline }}"
     data-downloadbyte="{{ .downloadByte }}" data-uploadbyte="{{ .uploadByte }}" data-totalbyte="{{ .totalByte }}"
     data-datepicker="{{ .datepicker }}"
+    data-vpncards="{{ .vpnCardsJson }}"
     data-smartdns="{{ .smartDnsJson }}"
     data-dns-base-url="{{ .dnsBaseUrl }}"
     data-msg-dns-ok='{{ i18n "subscription.smartdnsRegisterSuccess" }}'

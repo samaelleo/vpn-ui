@@ -109,6 +109,11 @@
 "daysUnit" = "days"
 "hoursUnit" = "hours"
 "expiredLabel" = "Expired"
+"vpnCredentials" = "Дані підключення VPN"
+"serverAddress" = "Адреса сервера"
+"username" = "Ім'я користувача"
+"password" = "Пароль"
+"openInTelegram" = "Відкрити в Telegram"
 
 [menu]
 "navigation" = "Основна навігація"

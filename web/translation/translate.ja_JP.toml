@@ -109,6 +109,11 @@
 "daysUnit" = "days"
 "hoursUnit" = "hours"
 "expiredLabel" = "Expired"
+"vpnCredentials" = "VPN接続情報"
+"serverAddress" = "サーバーアドレス"
+"username" = "ユーザー名"
+"password" = "パスワード"
+"openInTelegram" = "Telegramで開く"
 
 [menu]
 "navigation" = "メインナビゲーション"

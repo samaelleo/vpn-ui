@@ -131,6 +131,20 @@
     return 'Link ' + (idx + 1);
   }
 
+  let initialVpnCards = [];
+  const rawVpnCardsAttr = el.getAttribute('data-vpncards') || '';
+  if (rawVpnCardsAttr.trim()) {
+    try {
+      let parsed = JSON.parse(rawVpnCardsAttr);
+      if (typeof parsed === 'string' && parsed.trim()) {
+        parsed = JSON.parse(parsed);
+      }
+      if (Array.isArray(parsed)) {
+        initialVpnCards = parsed;
+      }
+    } catch (e) { initialVpnCards = []; }
+  }
+
   let initialSmartDns = null;
   const rawSmartDnsAttr = el.getAttribute('data-smartdns') || '';
   const smartDnsEl = document.getElementById('smartdns-data');
@@ -164,6 +178,7 @@
       themeSwitcher,
       app: data,
       links: rawLinks,
+      vpnCards: initialVpnCards,
       smartDns: initialSmartDns,
       dnsLoading: false,
       lang: '',
@@ -336,6 +351,24 @@
         if (this.links && this.links.length) {
           this.copy(this.links.join('\n'));
         }
+      },
+      vpnServerDisplay(card) {
+        if (!card || !card.server) return '';
+        if (card.port && card.port > 0) {
+          return card.server + ':' + card.port;
+        }
+        return card.server;
+      },
+      copyVpnCard(card) {
+        if (!card) return;
+        const lines = [card.label + (card.remark ? (' — ' + card.remark) : '')];
+        if (card.server) lines.push('Server: ' + this.vpnServerDisplay(card));
+        if (card.username) lines.push('Username: ' + card.username);
+        if (card.password) lines.push('Password: ' + card.password);
+        if (card.psk) lines.push('PSK: ' + card.psk);
+        if (card.secret) lines.push('Secret: ' + card.secret);
+        if (card.tgUrl) lines.push('Link: ' + card.tgUrl);
+        this.copy(lines.join('\n'));
       },
       open,
       linkName,

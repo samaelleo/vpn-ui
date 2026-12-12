@@ -109,6 +109,11 @@
 "daysUnit" = "days"
 "hoursUnit" = "hours"
 "expiredLabel" = "Expired"
+"vpnCredentials" = "VPN 连接凭据"
+"serverAddress" = "服务器地址"
+"username" = "用户名"
+"password" = "密码"
+"openInTelegram" = "在 Telegram 中打开"
 
 [menu]
 "navigation" = "主导航"

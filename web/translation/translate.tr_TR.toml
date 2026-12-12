@@ -109,6 +109,11 @@
 "daysUnit" = "days"
 "hoursUnit" = "hours"
 "expiredLabel" = "Expired"
+"vpnCredentials" = "VPN Bağlantı Bilgileri"
+"serverAddress" = "Sunucu Adresi"
+"username" = "Kullanıcı Adı"
+"password" = "Şifre"
+"openInTelegram" = "Telegram ile Aç"
 
 [menu]
 "navigation" = "Ana gezinme"

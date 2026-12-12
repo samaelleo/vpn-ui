@@ -108,6 +108,11 @@
 "daysUnit" = "روز"
 "hoursUnit" = "ساعت"
 "expiredLabel" = "منقضی شده"
+"vpnCredentials" = "مشخصات اتصال VPN"
+"serverAddress" = "آدرس سرور"
+"username" = "نام کاربری"
+"password" = "رمز عبور"
+"openInTelegram" = "اتصال در تلگرام"
 
 [menu]
 "navigation" = "ناوبری اصلی"

@@ -109,6 +109,11 @@
 "daysUnit" = "days"
 "hoursUnit" = "hours"
 "expiredLabel" = "Expired"
+"vpnCredentials" = "VPN 連線憑證"
+"serverAddress" = "伺服器位址"
+"username" = "使用者名稱"
+"password" = "密碼"
+"openInTelegram" = "在 Telegram 中開啟"
 
 [menu]
 "navigation" = "主導覽"

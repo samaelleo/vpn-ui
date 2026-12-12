@@ -109,6 +109,11 @@
 "daysUnit" = "days"
 "hoursUnit" = "hours"
 "expiredLabel" = "Expired"
+"vpnCredentials" = "بيانات اتصال VPN"
+"serverAddress" = "عنوان الخادم"
+"username" = "اسم المستخدم"
+"password" = "كلمة المرور"
+"openInTelegram" = "فتح في تيليجرام"
 
 [menu]
 "navigation" = "التنقل الرئيسي"

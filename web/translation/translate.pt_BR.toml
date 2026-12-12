@@ -109,6 +109,11 @@
 "daysUnit" = "days"
 "hoursUnit" = "hours"
 "expiredLabel" = "Expired"
+"vpnCredentials" = "Credenciais de Conexão VPN"
+"serverAddress" = "Endereço do Servidor"
+"username" = "Usuário"
+"password" = "Senha"
+"openInTelegram" = "Abrir no Telegram"
 
 [menu]
 "navigation" = "Navegação principal"
