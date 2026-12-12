@@ -88,9 +88,14 @@
     </div>
     <a-table :columns="outboundColumns" bordered :row-key="r => r.key"
         :data-source="outboundData"
-        :scroll="isMobile ? {} : { x: 1090 }" :pagination="false"
+        :scroll="isMobile ? {} : { x: 1160 }" :pagination="false"
         :indent-size="0"
+        :row-class-name="outboundRowClassName"
         :locale='{ filterConfirm: `{{ i18n "confirm" }}`, filterReset: `{{ i18n "reset" }}` }'>
+        <template slot="enable" slot-scope="text, outbound, index">
+            <a-switch size="small" :checked="outbound.enabled !== false"
+                @change="checked => toggleOutboundEnabled(index, checked)"></a-switch>
+        </template>
         <template slot="action" slot-scope="text, outbound, index">
             <span>[[ index+1 ]]</span>
             <a-dropdown :trigger="['click']">

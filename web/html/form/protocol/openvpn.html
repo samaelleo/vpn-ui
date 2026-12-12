@@ -43,11 +43,22 @@
         <template v-if="inbound.settings.ipRanges && inbound.settings.ipRanges.length">
             <a-input
                 v-for="(r, i) in inbound.settings.ipRanges"
-                :key="i"
+                :key="'udp-' + i"
                 :value="r"
+                addon-before="UDP"
                 read-only
                 :style="{ marginBottom: '4px' }"
             ></a-input>
+            <template v-if="inbound.settings.tcpEnable !== false">
+                <a-input
+                    v-for="(r, i) in inbound.settings.ipRanges"
+                    :key="'tcp-' + i"
+                    :value="String(r).replace(/^10\.2\./, '10.3.')"
+                    addon-before="TCP"
+                    read-only
+                    :style="{ marginBottom: '4px' }"
+                ></a-input>
+            </template>
         </template>
         <span v-else :style="{ color: '#888' }">
             Assigned automatically on save

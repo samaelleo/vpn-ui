@@ -6,6 +6,15 @@
 <link rel="stylesheet"
   href="{{ .base_path }}assets/codemirror/xq.min.css?{{ .asset_ver }}">
 <link rel="stylesheet" href="{{ .base_path }}assets/codemirror/lint/lint.css">
+<style>
+  .xray-row-disabled td {
+    opacity: 0.48;
+  }
+  .xray-row-disabled td:first-child,
+  .xray-row-disabled td:nth-child(2) {
+    opacity: 1;
+  }
+</style>
 {{ template "page/head_end" .}}
 
 {{ template "page/body_start" .}}
@@ -232,6 +241,7 @@
 <script>
   const rulesColumns = [
     { title: "#", align: 'center', width: 15, scopedSlots: { customRender: 'action' } },
+    { title: '{{ i18n "pages.inbounds.enable" }}', align: 'center', width: 12, scopedSlots: { customRender: 'enable' } },
     {
       title: '{{ i18n "pages.xray.rules.source"}}', children: [
         { title: 'IP', dataIndex: "sourceIP", align: 'center', width: 20, ellipsis: true },
@@ -255,12 +265,13 @@
         { title: '{{ i18n "pages.xray.outbound.tag" }}', dataIndex: 'inboundTag', align: 'center', width: 15, ellipsis: true },
         { title: '{{ i18n "pages.inbounds.client" }}', dataIndex: 'user', align: 'center', width: 20, ellipsis: true }]
     },
-    { title: '{{ i18n "pages.xray.rules.outbound"}}', dataIndex: 'outboundTag', align: 'center', width: 17 },
+    { title: '{{ i18n "pages.xray.rules.outbound"}}', dataIndex: 'outboundTag', align: 'center', width: 17, scopedSlots: { customRender: 'outboundTag' } },
     { title: '{{ i18n "pages.xray.rules.balancer"}}', dataIndex: 'balancerTag', align: 'center', width: 15 },
   ];
 
   const rulesMobileColumns = [
     { title: "#", align: 'center', width: 20, scopedSlots: { customRender: 'action' } },
+    { title: '{{ i18n "pages.inbounds.enable" }}', align: 'center', width: 20, scopedSlots: { customRender: 'enable' } },
     { title: '{{ i18n "pages.xray.rules.inbound"}}', align: 'center', width: 50, ellipsis: true, scopedSlots: { customRender: 'inbound' } },
     { title: '{{ i18n "pages.xray.rules.outbound"}}', align: 'center', width: 50, ellipsis: true, scopedSlots: { customRender: 'outbound' } },
     { title: '{{ i18n "pages.xray.rules.info"}}', align: 'center', width: 50, ellipsis: true, scopedSlots: { customRender: 'info' } },
@@ -268,6 +279,7 @@
 
   const outboundColumns = [
     { title: "#", align: 'center', width: 58, scopedSlots: { customRender: 'action' } },
+    { title: '{{ i18n "pages.inbounds.enable" }}', align: 'center', width: 70, scopedSlots: { customRender: 'enable' } },
     { title: '{{ i18n "pages.xray.outbound.tag"}}', dataIndex: 'tag', align: 'center', width: 155 },
     { title: '{{ i18n "protocol"}}', align: 'center', width: 120, scopedSlots: { customRender: 'protocol' } },
     { title: '{{ i18n "pages.xray.outbound.address"}}', align: 'center', width: 165, scopedSlots: { customRender: 'address' } },
@@ -1099,6 +1111,9 @@
               }
               await this.loadSshOutboundTags();
             }
+            if (editing && editing.enabled === false) {
+              outbound.enabled = false;
+            }
             this.templateSettings.outbounds[index] = outbound;
             this.outboundSettings = JSON.stringify(this.templateSettings.outbounds);
             outModal.close();
@@ -1179,6 +1194,19 @@
         outbounds = this.templateSettings.outbounds;
         outbounds.splice(0, 0, outbounds.splice(index, 1)[0]);
         this.outboundSettings = JSON.stringify(outbounds);
+      },
+      toggleOutboundEnabled(index, enabled) {
+        const outbounds = this.templateSettings.outbounds;
+        if (!outbounds || !outbounds[index]) return;
+        if (enabled) {
+          delete outbounds[index].enabled;
+        } else {
+          outbounds[index].enabled = false;
+        }
+        this.outboundSettings = JSON.stringify(outbounds);
+      },
+      outboundRowClassName(record) {
+        return record && record.enabled === false ? 'xray-row-disabled' : '';
       },
       // The exit address a finished test observed, or null when the probe could
       // not determine one (blocked, timed out, or an outbound that only passed
@@ -1711,12 +1739,17 @@
         });
       },
       editRule(index) {
+        const currentRule = app.templateSettings.routing.rules[index];
+        const wasDisabled = currentRule && currentRule.enabled === false;
         ruleModal.show({
           title: '{{ i18n "pages.xray.rules.edit"}} ' + (index + 1),
-          rule: app.templateSettings.routing.rules[index],
+          rule: currentRule,
           confirm: (rule) => {
             ruleModal.loading();
             if (JSON.stringify(rule).length > 3) {
+              if (wasDisabled) {
+                rule.enabled = false;
+              }
               this.templateSettings.routing.rules[index] = rule;
               this.routingRuleSettings = JSON.stringify(this.templateSettings.routing.rules);
             }
@@ -1724,6 +1757,26 @@
           },
           isEdit: true
         });
+      },
+      isApiRule(rule) {
+        if (!rule) return false;
+        if (rule.outboundTag === 'api') return true;
+        if (Array.isArray(rule.inboundTag)) return rule.inboundTag.includes('api');
+        if (typeof rule.inboundTag === 'string') return rule.inboundTag.split(',').includes('api');
+        return false;
+      },
+      toggleRuleEnabled(index, enabled) {
+        const rules = this.templateSettings.routing.rules;
+        if (!rules || !rules[index] || this.isApiRule(rules[index])) return;
+        if (enabled) {
+          delete rules[index].enabled;
+        } else {
+          rules[index].enabled = false;
+        }
+        this.routingRuleSettings = JSON.stringify(rules);
+      },
+      ruleRowClassName(record) {
+        return record && record.enabled === false ? 'xray-row-disabled' : '';
       },
       replaceRule(old_index, new_index) {
         rules = this.templateSettings.routing.rules;
@@ -2115,6 +2168,19 @@
             });
           }
           return data;
+        },
+      },
+      disabledOutboundTagsSet: {
+        get: function () {
+          const set = {};
+          if (this.templateSettings && Array.isArray(this.templateSettings.outbounds)) {
+            this.templateSettings.outbounds.forEach((o) => {
+              if (o && o.tag && o.enabled === false) {
+                set[o.tag] = true;
+              }
+            });
+          }
+          return set;
         },
       },
       reverseData: {

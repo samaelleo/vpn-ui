@@ -186,6 +186,10 @@ func (s *XrayService) GetXrayConfig() (*xray.Config, error) {
 		return nil, err
 	}
 
+	// Capture any outbounds explicitly toggled off ("enabled": false) in the
+	// template before SSH/VPN synthesis replaces their entries.
+	disabledOutboundTags := collectDisabledOutboundTags(xrayConfig)
+
 	// The socks outbound fronting each SSH tunnel is synthesized here rather than
 	// stored in the template, so the tunnel and the outbound that points at it can
 	// never disagree. They used to be written from two different places at two
@@ -206,6 +210,11 @@ func (s *XrayService) GetXrayConfig() (*xray.Config, error) {
 	if err := applyVpnOutboundsWith(xrayConfig, (&VpnOutboundService{}).List()); err != nil {
 		logger.Warning("could not synthesize the VPN client outbounds:", err)
 	}
+
+	// Remove disabled outbounds and routing rules (and rules targeting disabled
+	// outbounds) and strip the panel-only "enabled" key before building the rest
+	// of the live config.
+	filterDisabledXrayConfig(xrayConfig, disabledOutboundTags)
 
 	s.inboundService.AddTraffic(nil, nil)
 

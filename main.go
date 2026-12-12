@@ -2243,6 +2243,43 @@ func resolveOpenVpnSessionUser() string {
 // without stealing a slot from a device that is merely mid-handshake.
 const ovpnLeaseReclaimGrace = 10 * time.Second
 
+// ovpnHostLocalIPs returns every IPv4 address currently bound to a local host
+// interface (including VPN outbound tunnels such as ovpnc-* / wgo*). Leasing a
+// client IP that matches a local interface address causes Linux's table local
+// (priority 0) to swallow return packets from other inbounds instead of
+// forwarding them back out tun-ovpn-*.
+func ovpnHostLocalIPs() map[string]bool {
+	out := make(map[string]bool)
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return out
+	}
+	for _, a := range addrs {
+		if ipNet, ok := a.(*net.IPNet); ok {
+			if ip4 := ipNet.IP.To4(); ip4 != nil {
+				out[ip4.String()] = true
+			}
+		}
+	}
+	return out
+}
+
+// ovpnPickFreeCandidate picks the lowest free IP from candidates, preferring
+// addresses that do not collide with any local host interface address.
+func ovpnPickFreeCandidate(candidates []string, inUse, hostLocal map[string]bool) (string, bool) {
+	for _, ip := range candidates {
+		if !inUse[ip] && !hostLocal[ip] {
+			return ip, false
+		}
+	}
+	for _, ip := range candidates {
+		if !inUse[ip] {
+			return ip, true
+		}
+	}
+	return "", false
+}
+
 func ovpnLeaseBlockIP(inboundId int, username, poolIP, sessionKey string) (string, string, bool) {
 	proto := "udp"
 	if strings.HasPrefix(poolIP, "10.3.") {
@@ -2344,9 +2381,10 @@ func ovpnLeaseBlockIP(inboundId int, username, poolIP, sessionKey string) (strin
 
 	// (1) A free slot for this new device — only while the account is under K in total.
 	if usedCount < len(candidates) {
-		for _, ip := range candidates {
-			if inUse[ip] {
-				continue
+		hostLocal := ovpnHostLocalIPs()
+		if ip, collided := ovpnPickFreeCandidate(candidates, inUse, hostLocal); ip != "" {
+			if collided {
+				fmt.Fprintf(os.Stderr, "openvpn-connect: leased IP %s collides with a local host interface address — return traffic may be swallowed by table local\n", ip)
 			}
 			ovpnWriteLease(leaseDir, ip, sessionKey)
 			ovpnClearRelease(dir, proto, ip)

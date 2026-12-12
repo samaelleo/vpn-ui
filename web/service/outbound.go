@@ -377,11 +377,15 @@ func collectTestableOutbounds(allOutboundsJSON string) ([]outboundSpeedTarget, e
 	}
 	targets := make([]outboundSpeedTarget, 0, len(list))
 	for _, ob := range list {
+		if !isTemplateItemEnabled(ob) {
+			continue
+		}
 		tag, _ := ob["tag"].(string)
 		proto, _ := ob["protocol"].(string)
 		if tag == "" || tag == "blocked" || proto == "blackhole" {
 			continue
 		}
+		delete(ob, "enabled")
 		raw, err := json.Marshal(ob)
 		if err != nil {
 			continue
@@ -565,7 +569,7 @@ func (s *OutboundService) createTestConfig(outboundTag string, allOutbounds []an
 		Settings: json_util.RawMessage(`{"auth":"noauth","udp":true}`),
 	}
 
-	// Outbounds: copy all, but set noKernelTun=true for WireGuard outbounds
+	// Outbounds: copy all, strip panel-only "enabled" flag, and set noKernelTun=true for WireGuard outbounds
 	processedOutbounds := make([]any, len(allOutbounds))
 	for i, ob := range allOutbounds {
 		outbound, ok := ob.(map[string]any)
@@ -573,6 +577,7 @@ func (s *OutboundService) createTestConfig(outboundTag string, allOutbounds []an
 			processedOutbounds[i] = ob
 			continue
 		}
+		delete(outbound, "enabled")
 		if protocol, ok := outbound["protocol"].(string); ok && protocol == "wireguard" {
 			// Set noKernelTun to true for WireGuard outbounds
 			if settings, ok := outbound["settings"].(map[string]any); ok {
@@ -791,6 +796,7 @@ func extractProxyOutboundOptions(templateJSON string, sshTunnels []SshOutboundCo
 		})
 	}
 
+	disabledTags := make(map[string]bool)
 	if rawObs, ok := tpl["outbounds"].([]any); ok {
 		for _, item := range rawObs {
 			m, ok := item.(map[string]any)
@@ -799,14 +805,23 @@ func extractProxyOutboundOptions(templateJSON string, sshTunnels []SshOutboundCo
 			}
 			tag, _ := m["tag"].(string)
 			proto, _ := m["protocol"].(string)
+			if !isTemplateItemEnabled(m) {
+				if tag != "" {
+					disabledTags[tag] = true
+				}
+				continue
+			}
 			addOption(tag, proto)
 		}
 	}
 	for _, ssh := range sshTunnels {
+		if disabledTags[ssh.Tag] {
+			continue
+		}
 		addOption(ssh.Tag, "ssh")
 	}
 	for _, vpn := range vpnTunnels {
-		if vpn.Enable {
+		if vpn.Enable && !disabledTags[vpn.Tag] {
 			proto := vpn.Kind
 			if proto == "" {
 				proto = "vpn"
@@ -850,7 +865,7 @@ func resolveOutboundForTag(templateJSON, tag string, sshTunnels []SshOutboundCon
 		obTag, _ := m["tag"].(string)
 		obProto, _ := m["protocol"].(string)
 		if obTag == tag {
-			if obProto == "blackhole" || strings.EqualFold(obTag, "blocked") {
+			if !isTemplateItemEnabled(m) || obProto == "blackhole" || strings.EqualFold(obTag, "blocked") {
 				return "", "", false
 			}
 			b, err := json.Marshal(m)

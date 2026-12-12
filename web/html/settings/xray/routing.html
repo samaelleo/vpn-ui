@@ -3,7 +3,22 @@
     <a-button type="primary" icon="plus" @click="addRule">{{ i18n "pages.xray.rules.add" }}</a-button>
     <a-table-sortable :columns="isMobile ? rulesMobileColumns : rulesColumns" bordered :row-key="r => r.key"
         :data-source="routingRuleData" :scroll="isMobile ? {} : { x: 1000 }" :pagination="false" :indent-size="0"
+        :row-class-name="ruleRowClassName"
         v-on:onSort="replaceRule">
+        <template slot="enable" slot-scope="text, rule, index">
+            <a-tooltip v-if="isApiRule(rule)" title="API rule cannot be disabled">
+                <a-switch size="small" :checked="true" :disabled="true"></a-switch>
+            </a-tooltip>
+            <a-switch v-else size="small" :checked="rule.enabled !== false"
+                @change="checked => toggleRuleEnabled(index, checked)"></a-switch>
+        </template>
+        <template slot="outboundTag" slot-scope="text, rule">
+            <span>[[ rule.outboundTag ]]</span>
+            <a-tooltip v-if="rule.enabled !== false && rule.outboundTag && disabledOutboundTagsSet[rule.outboundTag]"
+                title="Target outbound is disabled (rule will be skipped)">
+                <a-icon type="warning" :style="{ color: '#faad14', marginInlineStart: '4px' }"></a-icon>
+            </a-tooltip>
+        </template>
         <template slot="action" slot-scope="text, rule, index">
             <a-table-sort-trigger :item-index="index"></a-table-sort-trigger>
             <span class="ant-table-row-index"> [[ index+1 ]] </span>
