@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.9.33 — 2026-12-12
+
+### 🐛 Fixes (AmneziaWG Kernel Module)
+- **Linux 7.0+ `setup_udp_tunnel_sock` Compatibility (`awgsrc/src/compat/Kbuild.include`, `awgsrc/src/socket.c`):** Added header-based detection (`COMPAT_SETUP_UDP_TUNNEL_SOCK_TAKES_SOCK`) for kernels whose `setup_udp_tunnel_sock()` takes `struct sock *` instead of `struct socket *` (such as Ubuntu 26.04's Linux `7.0.0-44-generic` / `7.0.0-48-generic`), fixing DKMS compilation failures on `socket.o` while remaining fully backwards compatible with older 5.x/6.x kernels.
+
 ## v1.9.32 — 2026-12-12
 
 ### ✨ Improved: Subscription Web Page UX (Xray-Only Links + Structured VPN Credential Cards)
