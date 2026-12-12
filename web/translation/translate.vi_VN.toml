@@ -728,6 +728,7 @@
 "subPageThemeClassic" = "Classic (Default)"
 "subPageThemeModern" = "Modern Bento (Ring Gauge)"
 "subPageThemeAurora" = "Aurora Minimal (Gradient)"
+"subPageThemeLiquidGlass" = "Liquid Glass (Kính lỏng)"
 "subURI" = "URI proxy trung gian"
 "subURIDesc" = "Thay đổi URI cơ sở của URL gói đăng ký để sử dụng cho proxy trung gian"
 "externalTrafficInformEnable" = "Thông báo giao thông bên ngoài"

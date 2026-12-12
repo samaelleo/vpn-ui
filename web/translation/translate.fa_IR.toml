@@ -726,6 +726,7 @@
 "subPageThemeClassic" = "کلاسیک (پیش‌فرض)"
 "subPageThemeModern" = "مدرن بنتو (نمودار دایره‌ای)"
 "subPageThemeAurora" = "شفق مینیمال (گرادیانت)"
+"subPageThemeLiquidGlass" = "شیشه مایع (Liquid Glass)"
 "subURI" = "پروکسی معکوس URI مسیر"
 "subURIDesc" = "سابسکریپشن را برای استفاده در پشت پراکسی‌ها تغییر می‌دهد URI مسیر"
 "externalTrafficInformEnable" = "اطلاع رسانی خارجی مصرف ترافیک"

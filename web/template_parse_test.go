@@ -89,6 +89,7 @@ func TestEditedTemplatesParse(t *testing.T) {
 		"html/settings/panel/subscription/subpage.html",
 		"html/settings/panel/subscription/subpage_modern.html",
 		"html/settings/panel/subscription/subpage_aurora.html",
+		"html/settings/panel/subscription/subpage_liquid_glass.html",
 		"html/component/aSidebar.html", // permission-gated tabs
 	}
 	for _, f := range files {
@@ -169,7 +170,7 @@ func TestSubpageSmartDnsJsonRendersAsAttributeObject(t *testing.T) {
 		"subSupportUrl": "https://t.me/support",
 		"subAnnounce":   "Welcome",
 	}
-	for _, tplName := range []string{"subpage.html", "subpage_modern.html", "subpage_aurora.html"} {
+	for _, tplName := range []string{"subpage.html", "subpage_modern.html", "subpage_aurora.html", "subpage_liquid_glass.html"} {
 		var buf bytes.Buffer
 		if err := tpl.ExecuteTemplate(&buf, tplName, data); err != nil {
 			t.Fatalf("execute %s: %v", tplName, err)

@@ -727,6 +727,7 @@
 "subPageThemeClassic" = "Classic (Default)"
 "subPageThemeModern" = "Modern Bento (Ring Gauge)"
 "subPageThemeAurora" = "Aurora Minimal (Gradient)"
+"subPageThemeLiquidGlass" = "Liquid Glass (Рідке скло)"
 "subURI" = "URI зворотного проксі"
 "subURIDesc" = "URI до URL-адреси підписки для використання за проксі."
 "externalTrafficInformEnable" = "Інформація про зовнішній трафік"

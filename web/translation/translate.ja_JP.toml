@@ -727,6 +727,7 @@
 "subPageThemeClassic" = "Classic (Default)"
 "subPageThemeModern" = "Modern Bento (Ring Gauge)"
 "subPageThemeAurora" = "Aurora Minimal (Gradient)"
+"subPageThemeLiquidGlass" = "Liquid Glass (リキッドグラス)"
 "subURI" = "リバースプロキシURI"
 "subURIDesc" = "プロキシ後ろのサブスクリプションURLのURIパスに使用する"
 "externalTrafficInformEnable" = "外部トラフィック情報"

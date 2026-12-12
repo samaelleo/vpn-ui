@@ -884,6 +884,7 @@
 "subPageThemeClassic" = "Classic (Default)"
 "subPageThemeModern" = "Modern Bento (Ring Gauge)"
 "subPageThemeAurora" = "Aurora Minimal (Gradient)"
+"subPageThemeLiquidGlass" = "Liquid Glass (Frosted)"
 "subURI" = "Reverse Proxy URI"
 "subURIDesc" = "The URI path of the subscription URL for use behind proxies."
 "externalTrafficInformEnable" = "External Traffic Inform"

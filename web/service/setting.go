@@ -766,7 +766,7 @@ func (s *SettingService) GetSubPageTheme() (string, error) {
 		return "classic", err
 	}
 	switch theme {
-	case "modern", "aurora":
+	case "modern", "aurora", "liquid-glass":
 		return theme, nil
 	default:
 		return "classic", nil

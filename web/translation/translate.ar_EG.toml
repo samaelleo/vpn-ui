@@ -728,6 +728,7 @@
 "subPageThemeClassic" = "Classic (Default)"
 "subPageThemeModern" = "Modern Bento (Ring Gauge)"
 "subPageThemeAurora" = "Aurora Minimal (Gradient)"
+"subPageThemeLiquidGlass" = "الزجاج السائل (Liquid Glass)"
 "subURI" = "مسار البروكسي العكسي"
 "subURIDesc" = "مسار URI لرابط الاشتراك عشان تستخدمه ورا البروكسي."
 "externalTrafficInformEnable" = "تنبيه الترافيك الخارجي"

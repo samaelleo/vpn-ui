@@ -178,7 +178,7 @@ func (a *SUBController) subs(c *gin.Context) {
 				subAnnounce = v
 			}
 			switch strings.ToLower(strings.TrimSpace(c.Query("theme"))) {
-			case "classic", "modern", "aurora":
+			case "classic", "modern", "aurora", "liquid-glass":
 				theme = strings.ToLower(strings.TrimSpace(c.Query("theme")))
 			}
 			templateName := "subpage.html"
@@ -187,6 +187,8 @@ func (a *SUBController) subs(c *gin.Context) {
 				templateName = "subpage_modern.html"
 			case "aurora":
 				templateName = "subpage_aurora.html"
+			case "liquid-glass":
+				templateName = "subpage_liquid_glass.html"
 			}
 			c.HTML(200, templateName, gin.H{
 				"title":         "subscription.title",

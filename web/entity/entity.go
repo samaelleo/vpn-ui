@@ -182,7 +182,7 @@ func (s *AllSetting) CheckValid() error {
 
 	if s.SubPageTheme == "" {
 		s.SubPageTheme = "classic"
-	} else if s.SubPageTheme != "classic" && s.SubPageTheme != "modern" && s.SubPageTheme != "aurora" {
+	} else if s.SubPageTheme != "classic" && s.SubPageTheme != "modern" && s.SubPageTheme != "aurora" && s.SubPageTheme != "liquid-glass" {
 		return common.NewError("subPageTheme is not valid:", s.SubPageTheme)
 	}
 

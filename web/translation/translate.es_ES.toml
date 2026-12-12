@@ -728,6 +728,7 @@
 "subPageThemeClassic" = "Classic (Default)"
 "subPageThemeModern" = "Modern Bento (Ring Gauge)"
 "subPageThemeAurora" = "Aurora Minimal (Gradient)"
+"subPageThemeLiquidGlass" = "Liquid Glass (Cristal líquido)"
 "subURI" = "URI de proxy inverso"
 "externalTrafficInformEnable" = "Informe de tráfico externo"
 "externalTrafficInformEnableDesc" = "Informar a la API externa sobre cada actualización de tráfico."

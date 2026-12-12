@@ -1,0 +1,965 @@
+{{ template "page/head_start" .}}
+<script src="{{ .base_path }}assets/moment/moment.min.js"></script>
+<script src="{{ .base_path }}assets/moment/moment-jalali.min.js?{{ .asset_ver }}"></script>
+<script src="{{ .base_path }}assets/vue/vue.min.js?{{ .asset_ver }}"></script>
+<script src="{{ .base_path }}assets/ant-design-vue/antd.min.js"></script>
+<script src="{{ .base_path }}assets/js/util/index.js?{{ .asset_ver }}"></script>
+<script src="{{ .base_path }}assets/qrcode/qrious2.min.js?{{ .asset_ver }}"></script>
+<style>
+  .sub-liquid {
+    --lg-bg-1: #e8f1ff;
+    --lg-bg-2: #eef7f6;
+    --lg-bg-3: #f4ecff;
+    --lg-glass: rgba(255, 255, 255, 0.56);
+    --lg-glass-strong: rgba(255, 255, 255, 0.72);
+    --lg-glass-inner: rgba(255, 255, 255, 0.48);
+    --lg-border: rgba(255, 255, 255, 0.72);
+    --lg-border-subtle: rgba(15, 23, 42, 0.08);
+    --lg-specular: linear-gradient(135deg, rgba(255, 255, 255, 0.68) 0%, rgba(255, 255, 255, 0.14) 42%, rgba(255, 255, 255, 0.0) 68%, rgba(255, 255, 255, 0.28) 100%);
+    --lg-shadow: 0 20px 50px rgba(15, 35, 75, 0.10), 0 4px 14px rgba(15, 35, 75, 0.05);
+    --lg-inset: inset 0 1.5px 0 rgba(255, 255, 255, 0.85), inset 0 -1px 0 rgba(255, 255, 255, 0.25);
+    --lg-text: #0f172a;
+    --lg-text-2: rgba(15, 23, 42, 0.68);
+    --lg-text-3: rgba(15, 23, 42, 0.48);
+    --lg-accent: #0ea5e9;
+    --lg-accent-2: #6366f1;
+    --lg-ring-track: rgba(15, 23, 42, 0.08);
+    --lg-orb-1: rgba(56, 189, 248, 0.46);
+    --lg-orb-2: rgba(129, 140, 248, 0.42);
+    --lg-orb-3: rgba(45, 212, 191, 0.36);
+
+    position: relative;
+    min-height: 100vh;
+    overflow-x: hidden;
+    background: linear-gradient(145deg, var(--lg-bg-1) 0%, var(--lg-bg-2) 50%, var(--lg-bg-3) 100%);
+    color: var(--lg-text);
+    padding: 22px 14px 56px;
+    font-family: var(--font-sans);
+    isolation: isolate;
+  }
+
+  .sub-liquid.dark {
+    --lg-bg-1: #070d1f;
+    --lg-bg-2: #0a1428;
+    --lg-bg-3: #10112b;
+    --lg-glass: rgba(255, 255, 255, 0.075);
+    --lg-glass-strong: rgba(255, 255, 255, 0.115);
+    --lg-glass-inner: rgba(255, 255, 255, 0.06);
+    --lg-border: rgba(255, 255, 255, 0.18);
+    --lg-border-subtle: rgba(255, 255, 255, 0.10);
+    --lg-specular: linear-gradient(135deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.05) 38%, rgba(255, 255, 255, 0.0) 65%, rgba(255, 255, 255, 0.10) 100%);
+    --lg-shadow: 0 24px 60px rgba(0, 0, 0, 0.45), 0 4px 16px rgba(0, 0, 0, 0.28);
+    --lg-inset: inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+    --lg-text: #f8fafc;
+    --lg-text-2: rgba(226, 232, 240, 0.74);
+    --lg-text-3: rgba(148, 163, 184, 0.68);
+    --lg-accent: #38bdf8;
+    --lg-accent-2: #818cf8;
+    --lg-ring-track: rgba(255, 255, 255, 0.12);
+    --lg-orb-1: rgba(14, 165, 233, 0.34);
+    --lg-orb-2: rgba(99, 102, 241, 0.34);
+    --lg-orb-3: rgba(20, 184, 166, 0.26);
+  }
+
+  /* Ambient refractive light orbs behind the glass */
+  .lg-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    overflow: hidden;
+  }
+
+  .lg-orb {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(72px);
+    will-change: transform;
+    animation: lgFloat 18s ease-in-out infinite alternate;
+  }
+
+  .lg-orb-1 {
+    width: 420px;
+    height: 420px;
+    background: radial-gradient(circle, var(--lg-orb-1), transparent 70%);
+    top: -110px;
+    inset-inline-start: -90px;
+  }
+
+  .lg-orb-2 {
+    width: 480px;
+    height: 480px;
+    background: radial-gradient(circle, var(--lg-orb-2), transparent 70%);
+    top: 22%;
+    inset-inline-end: -140px;
+    animation-delay: -6s;
+    animation-duration: 22s;
+  }
+
+  .lg-orb-3 {
+    width: 390px;
+    height: 390px;
+    background: radial-gradient(circle, var(--lg-orb-3), transparent 70%);
+    bottom: -110px;
+    inset-inline-start: 24%;
+    animation-delay: -11s;
+    animation-duration: 20s;
+  }
+
+  @keyframes lgFloat {
+    0% { transform: translate3d(0, 0, 0) scale(1); }
+    50% { transform: translate3d(26px, -22px, 0) scale(1.07); }
+    100% { transform: translate3d(-18px, 24px, 0) scale(0.96); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .lg-orb { animation: none; }
+  }
+
+  .lg-shell {
+    max-width: 960px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  /* Core Liquid Glass Surface */
+  .lg-panel {
+    position: relative;
+    border-radius: 26px;
+    padding: 22px 24px;
+    background: var(--lg-glass);
+    border: 1px solid var(--lg-border);
+    box-shadow: var(--lg-shadow), var(--lg-inset);
+    backdrop-filter: blur(28px) saturate(190%);
+    -webkit-backdrop-filter: blur(28px) saturate(190%);
+    overflow: hidden;
+  }
+
+  .lg-panel::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--lg-specular);
+    pointer-events: none;
+    border-radius: inherit;
+  }
+
+  .lg-panel > * {
+    position: relative;
+    z-index: 1;
+  }
+
+  /* Header Bar */
+  .lg-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+    padding: 16px 22px;
+  }
+
+  .lg-brand {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    min-width: 0;
+  }
+
+  .lg-title {
+    margin: 0;
+    font-size: 21px;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    color: var(--lg-text);
+  }
+
+  .lg-pills {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .lg-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    background: var(--lg-glass-strong);
+    border: 1px solid var(--lg-border);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    color: var(--lg-text);
+  }
+
+  .lg-pill.is-mono {
+    font-family: var(--font-mono);
+    letter-spacing: 0.02em;
+  }
+
+  .lg-pill.is-ok {
+    color: #059669;
+    background: rgba(16, 185, 129, 0.16);
+    border-color: rgba(16, 185, 129, 0.38);
+  }
+
+  .sub-liquid.dark .lg-pill.is-ok {
+    color: #34d399;
+  }
+
+  .lg-pill.is-bad {
+    color: #dc2626;
+    background: rgba(239, 68, 68, 0.16);
+    border-color: rgba(239, 68, 68, 0.42);
+  }
+
+  .sub-liquid.dark .lg-pill.is-bad {
+    color: #f87171;
+  }
+
+  .lg-status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+    box-shadow: 0 0 8px currentColor;
+  }
+
+  .lg-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .lg-glass-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    height: 36px;
+    padding: 0 14px;
+    border-radius: 999px;
+    border: 1px solid var(--lg-border);
+    background: var(--lg-glass-strong);
+    color: var(--lg-text);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: var(--lg-inset);
+    transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease;
+    text-decoration: none;
+  }
+
+  .lg-glass-btn:hover {
+    transform: translateY(-1px);
+    border-color: var(--lg-accent);
+    color: var(--lg-text);
+  }
+
+  .lg-glass-btn.is-icon {
+    width: 36px;
+    padding: 0;
+  }
+
+  /* Hero Telemetry Panel (Ring Gauge + KPI Tiles + Liquid Meter) */
+  .lg-hero-grid {
+    display: grid;
+    grid-template-columns: 186px 1fr;
+    gap: 22px;
+    align-items: center;
+  }
+
+  @media (max-width: 700px) {
+    .lg-hero-grid {
+      grid-template-columns: 1fr;
+      justify-items: center;
+    }
+  }
+
+  .lg-ring-card {
+    position: relative;
+    width: 176px;
+    height: 176px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--lg-glass-inner);
+    border: 1px solid var(--lg-border);
+    box-shadow: var(--lg-inset), 0 12px 28px rgba(14, 165, 233, 0.14);
+  }
+
+  .lg-ring-svg {
+    width: 156px;
+    height: 156px;
+    transform: rotate(-90deg);
+  }
+
+  .lg-ring-track {
+    fill: none;
+    stroke: var(--lg-ring-track);
+    stroke-width: 11;
+  }
+
+  .lg-ring-progress {
+    fill: none;
+    stroke-width: 11;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+    filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.45));
+  }
+
+  .lg-ring-center {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 16px;
+  }
+
+  .lg-ring-pct {
+    font-size: 28px;
+    font-weight: 800;
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    color: var(--lg-text);
+  }
+
+  .lg-ring-sub {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--lg-text-2);
+    margin-top: 4px;
+  }
+
+  .lg-kpi-grid {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  @media (max-width: 640px) {
+    .lg-kpi-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .lg-kpi-tile {
+    padding: 14px 16px;
+    border-radius: 18px;
+    background: var(--lg-glass-inner);
+    border: 1px solid var(--lg-border);
+    box-shadow: var(--lg-inset);
+    transition: transform 0.2s ease, border-color 0.2s ease;
+  }
+
+  .lg-kpi-tile:hover {
+    transform: translateY(-2px);
+    border-color: var(--lg-accent);
+  }
+
+  .lg-kpi-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--lg-text-2);
+  }
+
+  .lg-kpi-val {
+    font-size: 20px;
+    font-weight: 800;
+    color: var(--lg-text);
+    margin-top: 5px;
+    line-height: 1.2;
+  }
+
+  .lg-kpi-meta {
+    font-size: 11.5px;
+    color: var(--lg-text-3);
+    margin-top: 4px;
+  }
+
+  /* Liquid Progress Bar */
+  .lg-meter-wrap {
+    margin-top: 18px;
+    padding-top: 16px;
+    border-top: 1px solid var(--lg-border-subtle);
+  }
+
+  .lg-meter-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 13px;
+    margin-bottom: 10px;
+  }
+
+  .lg-meter-track {
+    width: 100%;
+    height: 12px;
+    border-radius: 999px;
+    background: var(--lg-ring-track);
+    box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.14);
+    overflow: hidden;
+    display: flex;
+  }
+
+  .lg-meter-dl {
+    height: 100%;
+    background: linear-gradient(90deg, #06b6d4, #10b981);
+    box-shadow: 0 0 12px rgba(16, 185, 129, 0.45);
+    transition: width 0.55s ease;
+  }
+
+  .lg-meter-ul {
+    height: 100%;
+    background: linear-gradient(90deg, #3b82f6, #8b5cf6);
+    box-shadow: 0 0 12px rgba(99, 102, 241, 0.45);
+    transition: width 0.55s ease;
+  }
+
+  .lg-meter-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 10px;
+    font-size: 12.5px;
+    color: var(--lg-text-2);
+  }
+
+  .lg-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    margin-inline-end: 6px;
+  }
+
+  .lg-dot-dl { background: #10b981; box-shadow: 0 0 6px #10b981; }
+  .lg-dot-ul { background: #8b5cf6; box-shadow: 0 0 6px #8b5cf6; }
+
+  /* Section Titles */
+  .lg-sec-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+  }
+
+  .lg-sec-title {
+    margin: 0;
+    font-size: 15.5px;
+    font-weight: 700;
+    color: var(--lg-text);
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* Segmented Glass Tabs */
+  .lg-tabs {
+    display: inline-flex;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 999px;
+    background: var(--lg-glass-inner);
+    border: 1px solid var(--lg-border);
+    box-shadow: var(--lg-inset);
+  }
+
+  .lg-tab {
+    border: none;
+    background: transparent;
+    color: var(--lg-text-2);
+    padding: 5px 14px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+
+  .lg-tab.active {
+    background: linear-gradient(135deg, var(--lg-accent), var(--lg-accent-2));
+    color: #fff;
+    box-shadow: 0 4px 14px rgba(14, 165, 233, 0.35);
+  }
+
+  /* Connection Hub */
+  .lg-hub-grid {
+    display: grid;
+    grid-template-columns: 1fr 224px;
+    gap: 20px;
+    align-items: center;
+  }
+
+  @media (max-width: 720px) {
+    .lg-hub-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .lg-url-box {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 11px 14px;
+    border-radius: 16px;
+    background: var(--lg-glass-inner);
+    border: 1px solid var(--lg-border);
+    box-shadow: var(--lg-inset);
+    cursor: pointer;
+    margin-bottom: 14px;
+    transition: border-color 0.2s ease, transform 0.18s ease;
+  }
+
+  .lg-url-box:hover {
+    border-color: var(--lg-accent);
+    transform: translateY(-1px);
+  }
+
+  .lg-url-text {
+    flex: 1;
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    word-break: break-all;
+    color: var(--lg-text);
+    direction: ltr;
+    text-align: left;
+  }
+
+  .lg-qr-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .lg-qr-frame {
+    padding: 12px;
+    border-radius: 22px;
+    background: rgba(255, 255, 255, 0.94);
+    border: 1px solid rgba(255, 255, 255, 0.95);
+    box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14);
+    cursor: pointer;
+    transition: transform 0.2s ease;
+  }
+
+  .lg-qr-frame:hover {
+    transform: scale(1.02);
+  }
+
+  .lg-qr-frame canvas {
+    display: block;
+    width: 184px;
+    height: 184px;
+  }
+
+  /* Link & Config Rows */
+  .lg-link-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 11px 14px;
+    border-radius: 15px;
+    background: var(--lg-glass-inner);
+    border: 1px solid var(--lg-border);
+    box-shadow: var(--lg-inset);
+    margin-bottom: 9px;
+    cursor: pointer;
+    transition: transform 0.18s ease, border-color 0.18s ease;
+  }
+
+  .lg-link-row:last-child {
+    margin-bottom: 0;
+  }
+
+  .lg-link-row:hover {
+    transform: translateY(-1px);
+    border-color: var(--lg-accent);
+  }
+
+  .lg-proto-tag {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, rgba(14, 165, 233, 0.18), rgba(99, 102, 241, 0.20));
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    color: var(--lg-accent);
+    flex-shrink: 0;
+  }
+
+  .lg-announce {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 13px 18px;
+    border-radius: 18px;
+    background: rgba(14, 165, 233, 0.14);
+    border: 1px solid rgba(56, 189, 248, 0.36);
+    backdrop-filter: blur(22px) saturate(180%);
+    -webkit-backdrop-filter: blur(22px) saturate(180%);
+    color: var(--lg-text);
+    font-size: 13.5px;
+    font-weight: 500;
+  }
+
+  .lg-config-btn {
+    width: 100%;
+    min-height: 44px;
+    padding: 8px 14px;
+    border-radius: 15px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    background: var(--lg-glass-inner);
+    border: 1px solid var(--lg-border);
+    box-shadow: var(--lg-inset);
+    color: var(--lg-text);
+    font-weight: 600;
+    text-decoration: none;
+    transition: transform 0.18s ease, border-color 0.18s ease;
+  }
+
+  .lg-config-btn:hover {
+    transform: translateY(-1px);
+    border-color: var(--lg-accent);
+    color: var(--lg-text);
+  }
+
+  /* Ant Design button polish inside Liquid Glass */
+  .sub-liquid .ant-btn-primary {
+    border: none;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #0ea5e9 0%, #6366f1 100%);
+    box-shadow: 0 8px 20px rgba(14, 165, 233, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  }
+
+  .sub-liquid .ant-btn-primary:hover {
+    filter: brightness(1.06);
+  }
+</style>
+{{ template "page/head_end" .}}
+
+{{ template "page/body_start" .}}
+<div id="app" v-cloak :class="[themeSwitcher.currentTheme, 'sub-liquid']">
+  <div class="lg-backdrop" aria-hidden="true">
+    <div class="lg-orb lg-orb-1"></div>
+    <div class="lg-orb lg-orb-2"></div>
+    <div class="lg-orb lg-orb-3"></div>
+  </div>
+
+  <div class="lg-shell">
+
+    <!-- Floating Glass Header -->
+    <header class="lg-panel lg-topbar">
+      <div class="lg-brand">
+        <h1 class="lg-title">[[ app.subTitle || '{{ i18n "subscription.title" }}' ]]</h1>
+        <div class="lg-pills">
+          <span class="lg-pill is-mono">[[ app.sId ]]</span>
+          <span v-if="isUnlimited" class="lg-pill is-ok">
+            <span class="lg-status-dot"></span>{{ i18n "subscription.unlimited" }}
+          </span>
+          <span v-else class="lg-pill" :class="isActive ? 'is-ok' : 'is-bad'">
+            <span class="lg-status-dot"></span>
+            [[ isActive ? '{{ i18n "subscription.active" }}' : '{{ i18n "subscription.inactive" }}' ]]
+          </span>
+        </div>
+      </div>
+
+      <div class="lg-actions">
+        <a v-if="safeSupportUrl" :href="safeSupportUrl" target="_blank" rel="noopener noreferrer" class="lg-glass-btn">
+          <a-icon type="customer-service"></a-icon>
+          <span>{{ i18n "subscription.supportBtn" }}</span>
+        </a>
+        <a-popover :overlay-class-name="themeSwitcher.currentTheme" title='{{ i18n "menu.settings" }}' placement="bottomRight" trigger="click">
+          <template #content>
+            <a-space direction="vertical" :size="10">
+              <a-theme-switch-login></a-theme-switch-login>
+              <span>{{ i18n "pages.settings.language" }}</span>
+              <a-select ref="selectLang" class="w-100" v-model="lang" @change="LanguageManager.setLanguage(lang)" :dropdown-class-name="themeSwitcher.currentTheme">
+                <a-select-option :value="l.value" :label="l.name" v-for="l in LanguageManager.supportedLanguages" :key="l.value">
+                  <span role="img" :aria-label="l.name" v-text="l.icon"></span>&nbsp;&nbsp;<span v-text="l.name"></span>
+                </a-select-option>
+              </a-select>
+            </a-space>
+          </template>
+          <button type="button" class="lg-glass-btn is-icon" aria-label='{{ i18n "menu.settings" }}'>
+            <a-icon type="setting"></a-icon>
+          </button>
+        </a-popover>
+      </div>
+    </header>
+
+    <!-- Announcement -->
+    <div v-if="app.subAnnounce" class="lg-announce">
+      <a-icon type="info-circle" style="color: var(--lg-accent); font-size: 17px; flex-shrink: 0;"></a-icon>
+      <span>[[ app.subAnnounce ]]</span>
+    </div>
+
+    <!-- Liquid Glass Telemetry Hero -->
+    <section class="lg-panel">
+      <div class="lg-hero-grid">
+        <div class="lg-ring-card">
+          <svg class="lg-ring-svg" viewBox="0 0 140 140">
+            <defs>
+              <linearGradient id="lgRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#06b6d4"></stop>
+                <stop offset="52%" stop-color="#38bdf8"></stop>
+                <stop offset="100%" stop-color="#818cf8"></stop>
+              </linearGradient>
+            </defs>
+            <circle class="lg-ring-track" cx="70" cy="70" r="58"></circle>
+            <circle class="lg-ring-progress" cx="70" cy="70" r="58"
+              stroke="url(#lgRingGrad)"
+              :stroke-dasharray="364.42"
+              :stroke-dashoffset="isUnlimited ? 0 : (364.42 * (1 - (remainedPercent / 100)))"></circle>
+          </svg>
+          <div class="lg-ring-center">
+            <div class="lg-ring-pct">[[ isUnlimited ? '∞' : (remainedPercent + '%') ]]</div>
+            <div class="lg-ring-sub">[[ isUnlimited ? '{{ i18n "subscription.unlimited" }}' : '{{ i18n "remained" }}' ]]</div>
+          </div>
+        </div>
+
+        <div class="lg-kpi-grid">
+          <div class="lg-kpi-tile">
+            <div class="lg-kpi-label">{{ i18n "subscription.remainedTrafficTitle" }}</div>
+            <div class="lg-kpi-val">[[ isUnlimited ? '∞' : app.remained ]]</div>
+            <div class="lg-kpi-meta" v-if="!isUnlimited">[[ remainedPercent ]]% {{ i18n "remained" }}</div>
+            <div class="lg-kpi-meta" v-else>{{ i18n "subscription.unlimited" }}</div>
+          </div>
+
+          <div class="lg-kpi-tile">
+            <div class="lg-kpi-label">{{ i18n "subscription.remainingTime" }}</div>
+            <div class="lg-kpi-val">[[ remainingDaysInfo.label ]]</div>
+            <div class="lg-kpi-meta">
+              <span v-if="app.expireMs === 0">{{ i18n "subscription.noExpiry" }}</span>
+              <span v-else-if="app.expireMs < 0">{{ i18n "subscription.expiry" }}: [[ remainingDaysInfo.label ]]</span>
+              <span v-else>[[ IntlUtil.formatDate(app.expireMs) ]]</span>
+            </div>
+          </div>
+
+          <div class="lg-kpi-tile">
+            <div class="lg-kpi-label">{{ i18n "usage" }} / {{ i18n "subscription.totalQuota" }}</div>
+            <div class="lg-kpi-val">[[ app.used ]]</div>
+            <div class="lg-kpi-meta">{{ i18n "subscription.totalQuota" }}: [[ app.total ]]</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="lg-meter-wrap">
+        <div class="lg-meter-head">
+          <strong>{{ i18n "usage" }}</strong>
+          <span style="color: var(--lg-text-2);">[[ isUnlimited ? app.used : (app.used + ' / ' + app.total + ' (' + usedPercent + '%)') ]]</span>
+        </div>
+        <div class="lg-meter-track">
+          <div class="lg-meter-dl" :style="{ width: (isUnlimited ? downloadSharePercent : Math.round(usedPercent * downloadSharePercent / 100)) + '%' }"></div>
+          <div class="lg-meter-ul" :style="{ width: (isUnlimited ? uploadSharePercent : Math.round(usedPercent * uploadSharePercent / 100)) + '%' }"></div>
+        </div>
+        <div class="lg-meter-foot">
+          <div>
+            <span class="lg-dot lg-dot-dl"></span>{{ i18n "subscription.downloaded" }}: <b>[[ app.download ]]</b>
+            &nbsp;&nbsp;
+            <span class="lg-dot lg-dot-ul"></span>{{ i18n "subscription.uploaded" }}: <b>[[ app.upload ]]</b>
+          </div>
+          <div>
+            {{ i18n "lastOnline" }}: <b>[[ app.lastOnlineMs > 0 ? IntlUtil.formatDate(app.lastOnlineMs) : '-' ]]</b>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Connection Hub -->
+    <section class="lg-panel">
+      <div class="lg-sec-head">
+        <h2 class="lg-sec-title">
+          <a-icon type="qrcode" style="color: var(--lg-accent);"></a-icon>
+          <span>{{ i18n "pages.settings.subSettings" }}</span>
+        </h2>
+        <div v-if="app.subJsonUrl || app.subClashUrl" class="lg-tabs">
+          <button type="button" class="lg-tab" :class="{ active: qrTab === 'sub' }" @click="qrTab = 'sub'">URL</button>
+          <button v-if="app.subJsonUrl" type="button" class="lg-tab" :class="{ active: qrTab === 'json' }" @click="qrTab = 'json'">JSON</button>
+          <button v-if="app.subClashUrl" type="button" class="lg-tab" :class="{ active: qrTab === 'clash' }" @click="qrTab = 'clash'">Clash</button>
+        </div>
+      </div>
+
+      <div class="lg-hub-grid">
+        <div>
+          <div class="lg-url-box" @click="copy(activeQrUrl)">
+            <span class="lg-url-text">[[ activeQrUrl ]]</span>
+            <a-button type="primary" size="small" icon="copy" @click.stop="copy(activeQrUrl)">{{ i18n "copy" }}</a-button>
+          </div>
+          <a-row :gutter="[10, 10]">
+            <a-col :xs="24" :sm="12">
+              <a-dropdown :trigger="['click']">
+                <a-button icon="android" size="large" type="primary" block>Android <a-icon type="down"></a-icon></a-button>
+                <a-menu slot="overlay" :class="themeSwitcher.currentTheme">
+                  <a-menu-item key="android-v2box" @click="open('v2box://install-sub?url=' + encodeURIComponent(app.subUrl) + '&name=' + encodeURIComponent(app.sId))">V2Box</a-menu-item>
+                  <a-menu-item key="android-v2rayng" @click="open('v2rayng://install-config?url=' + encodeURIComponent(app.subUrl))">V2RayNG</a-menu-item>
+                  <a-menu-item key="android-happ" @click="open('happ://add/' + app.subUrl)">Happ</a-menu-item>
+                  <a-menu-item key="android-singbox" @click="copy(app.subUrl)">Sing-box</a-menu-item>
+                  <a-menu-item key="android-v2raytun" @click="copy(app.subUrl)">V2RayTun</a-menu-item>
+                  <a-menu-item key="android-npvtunnel" @click="copy(app.subUrl)">NPV Tunnel</a-menu-item>
+                </a-menu>
+              </a-dropdown>
+            </a-col>
+            <a-col :xs="24" :sm="12">
+              <a-dropdown :trigger="['click']">
+                <a-button icon="apple" size="large" type="primary" block>iOS <a-icon type="down"></a-icon></a-button>
+                <a-menu slot="overlay" :class="themeSwitcher.currentTheme">
+                  <a-menu-item key="ios-shadowrocket" @click="open(shadowrocketUrl)">Shadowrocket</a-menu-item>
+                  <a-menu-item key="ios-v2box" @click="open(v2boxUrl)">V2Box</a-menu-item>
+                  <a-menu-item key="ios-streisand" @click="open(streisandUrl)">Streisand</a-menu-item>
+                  <a-menu-item key="ios-happ" @click="open(happUrl)">Happ</a-menu-item>
+                  <a-menu-item key="ios-v2raytun" @click="copy(v2raytunUrl)">V2RayTun</a-menu-item>
+                  <a-menu-item key="ios-npvtunnel" @click="copy(npvtunUrl)">NPV Tunnel</a-menu-item>
+                </a-menu>
+              </a-dropdown>
+            </a-col>
+          </a-row>
+        </div>
+
+        <div class="lg-qr-col">
+          <div class="lg-qr-frame" @click="copy(activeQrUrl)" title='{{ i18n "copy" }}'>
+            <canvas v-show="qrTab === 'sub'" id="qrcode"></canvas>
+            <canvas v-show="qrTab === 'json'" id="qrcode-subjson"></canvas>
+            <canvas v-show="qrTab === 'clash'" id="qrcode-subclash"></canvas>
+          </div>
+          <span style="font-size: 11.5px; color: var(--lg-text-3);">{{ i18n "subscription.tapToCopy" }}</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Individual Links -->
+    <section v-if="links && links.length > 0" class="lg-panel">
+      <div class="lg-sec-head">
+        <h2 class="lg-sec-title">
+          <span>{{ i18n "subscription.individualLinks" }}</span>
+          <span class="lg-pill" style="padding: 2px 10px;">[[ links.length ]]</span>
+        </h2>
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <a-input-search v-model="linkSearch" allow-clear placeholder='{{ i18n "search" }}' style="width: 190px;" size="small"></a-input-search>
+          <a-button size="small" icon="copy" @click="copyAllLinks">{{ i18n "subscription.copyAll" }}</a-button>
+        </div>
+      </div>
+
+      <div v-for="item in filteredLinks" :key="item.idx + '-' + item.link" class="lg-link-row" @click="copy(item.link)">
+        <div style="display:flex; align-items:center; gap:10px; min-width:0; flex:1;">
+          <span class="lg-proto-tag">[[ item.proto ]]</span>
+          <span style="font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">[[ item.name ]]</span>
+        </div>
+        <a-button size="small" icon="copy" @click.stop="copy(item.link)">{{ i18n "copy" }}</a-button>
+      </div>
+    </section>
+
+    <!-- Config Files -->
+    {{ if .configs }}
+    <section class="lg-panel">
+      <div class="lg-sec-head">
+        <h2 class="lg-sec-title"><span>{{ i18n "subscription.configFiles" }}</span></h2>
+      </div>
+      <a-row :gutter="[10, 10]">
+        {{ range .configs }}
+        <a-col :xs="24" :sm="12">
+          <a class="lg-config-btn" href="{{ .Url }}" download="{{ .Filename }}" title="{{ .Filename }}">
+            <a-icon type="download" style="color: var(--lg-accent);"></a-icon>
+            <span>{{ .Label }}</span>
+          </a>
+        </a-col>
+        {{ end }}
+      </a-row>
+    </section>
+    {{ end }}
+
+    <!-- Smart DNS Gateway -->
+    <section v-if="smartDns && smartDns.enabled" class="lg-panel">
+      <div class="lg-sec-head">
+        <h2 class="lg-sec-title"><span>{{ i18n "subscription.smartdnsTitle" }}</span></h2>
+        <a-button type="primary" size="small" icon="check-circle" :loading="dnsLoading" :disabled="!smartDns.currentIp" @click="registerCurrentIp">
+          {{ i18n "subscription.smartdnsRegisterIpBtn" }}
+        </a-button>
+      </div>
+
+      <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+        <div>
+          <span>{{ i18n "subscription.smartdnsYourIp" }}: </span>
+          <a-tag color="blue">[[ smartDns.currentIp || '-' ]]</a-tag>
+          <a-tag v-if="smartDns.isCurrentRegistered" color="green">{{ i18n "subscription.smartdnsRegisteredTag" }}</a-tag>
+          <a-tag v-else color="orange">{{ i18n "subscription.smartdnsNotRegisteredTag" }}</a-tag>
+        </div>
+        <span style="font-size:12px; color: var(--lg-text-2);">
+          {{ i18n "subscription.smartdnsActiveIps" }}:
+          <b>[[ (smartDns.registeredIps || []).length ]]</b> / <b>[[ smartDns.limitIp > 0 ? smartDns.limitIp : '∞' ]]</b>
+        </span>
+      </div>
+
+      <div v-if="smartDns.registeredIps && smartDns.registeredIps.length > 0" style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px;">
+        <a-tag v-for="item in smartDns.registeredIps" :key="item.ip" closable @close.prevent="removeRegisteredIp(item.ip)">
+          [[ item.ip ]]
+        </a-tag>
+      </div>
+
+      <div v-for="ep in (smartDns.plainDns || [])" :key="'dns-'+ep" class="lg-url-box" @click="copy(ep)">
+        <span class="lg-proto-tag">DNS</span>
+        <span class="lg-url-text">[[ ep ]]</span>
+      </div>
+      <div v-for="ep in (smartDns.dotEndpoints || [])" :key="'dot-'+ep" class="lg-url-box" @click="copy(ep)">
+        <span class="lg-proto-tag">DoT</span>
+        <span class="lg-url-text">[[ ep ]]</span>
+      </div>
+      <div v-for="ep in (smartDns.dohUrls || [])" :key="'doh-'+ep" class="lg-url-box" @click="copy(ep)">
+        <span class="lg-proto-tag">DoH</span>
+        <span class="lg-url-text">[[ ep ]]</span>
+      </div>
+      <div v-if="smartDns.autoUpdateUrl" class="lg-url-box" @click="copy(smartDns.autoUpdateUrl)">
+        <span class="lg-proto-tag">DDNS</span>
+        <span class="lg-url-text">[[ smartDns.autoUpdateUrl ]]</span>
+      </div>
+    </section>
+
+  </div>
+</div>
+
+<!-- Bootstrap data for external JS -->
+<template id="subscription-data" data-sid="{{ .sId }}" data-sub-url="{{ .subUrl }}" data-subjson-url="{{ .subJsonUrl }}" data-subclash-url="{{ .subClashUrl }}"
+  data-download="{{ .download }}" data-upload="{{ .upload }}" data-used="{{ .used }}" data-total="{{ .total }}"
+  data-remained="{{ .remained }}" data-expire="{{ .expire }}" data-lastonline="{{ .lastOnline }}"
+  data-downloadbyte="{{ .downloadByte }}" data-uploadbyte="{{ .uploadByte }}" data-totalbyte="{{ .totalByte }}"
+  data-datepicker="{{ .datepicker }}"
+  data-subtitle="{{ .subTitle }}" data-support-url="{{ .subSupportUrl }}" data-announce="{{ .subAnnounce }}"
+  data-smartdns="{{ .smartDnsJson }}"
+  data-dns-base-url="{{ .dnsBaseUrl }}"
+  data-msg-copied='{{ i18n "copied" }}'
+  data-msg-copy-fail='{{ i18n "fail" }}'
+  data-msg-days='{{ i18n "subscription.daysUnit" }}'
+  data-msg-hours='{{ i18n "subscription.hoursUnit" }}'
+  data-msg-expired='{{ i18n "subscription.expiredLabel" }}'
+  data-msg-no-expiry='{{ i18n "subscription.noExpiry" }}'
+  data-msg-dns-ok='{{ i18n "subscription.smartdnsRegisterSuccess" }}'
+  data-msg-dns-removed='{{ i18n "subscription.smartdnsRemoveSuccess" }}'
+  data-msg-dns-limit='{{ i18n "subscription.smartdnsIpLimitReached" }}'
+  data-msg-dns-err='{{ i18n "somethingWentWrong" }}'></template>
+<textarea id="subscription-links" style="display:none">{{ range .result }}{{ . }}
+{{ end }}</textarea>
+
+{{template "component/aThemeSwitch" .}}
+<script src="{{ .base_path }}assets/js/subscription.js?{{ .asset_ver }}"></script>
+
+{{ template "page/body_end" .}}
