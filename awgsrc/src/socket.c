@@ -396,7 +396,11 @@ retry:
 		goto out;
 	}
 	set_sock_opts(new4);
+#ifdef COMPAT_SETUP_UDP_TUNNEL_SOCK_TAKES_SOCK
+	setup_udp_tunnel_sock(net, new4->sk, &cfg);
+#else
 	setup_udp_tunnel_sock(net, new4, &cfg);
+#endif
 
 #if IS_ENABLED(CONFIG_IPV6)
 	if (ipv6_mod_enabled()) {
@@ -411,7 +415,11 @@ retry:
 			goto out;
 		}
 		set_sock_opts(new6);
+#ifdef COMPAT_SETUP_UDP_TUNNEL_SOCK_TAKES_SOCK
+		setup_udp_tunnel_sock(net, new6->sk, &cfg);
+#else
 		setup_udp_tunnel_sock(net, new6, &cfg);
+#endif
 	}
 #endif
 
