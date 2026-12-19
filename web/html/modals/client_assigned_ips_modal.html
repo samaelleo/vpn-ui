@@ -1,0 +1,300 @@
+{{define "modals/clientAssignedIpsModal"}}
+<a-modal
+  id="client-assigned-ips-modal"
+  v-model="clientAssignedIpsModal.visible"
+  :title="clientAssignedIpsModal.title"
+  :closable="true"
+  :mask-closable="true"
+  :class="themeSwitcher.currentTheme"
+  :footer="null"
+  :width="900"
+>
+  <a-spin :spinning="clientAssignedIpsModal.loading">
+    <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+        <a-tag color="blue" style="margin:0;">[[ clientAssignedIpsModal.rows.length ]] Inbounds</a-tag>
+        <a-tag color="green" style="margin:0;">[[ allAssignedIps.length ]] IPs</a-tag>
+      </div>
+      <a-space size="small">
+        <a-button size="small" icon="copy" :disabled="allAssignedIps.length === 0" @click="copyAllIps">
+          {{ i18n "copy" }} All IPs
+        </a-button>
+        <a-button size="small" icon="reload" @click="reload">
+          Refresh
+        </a-button>
+      </a-space>
+    </div>
+
+    <a-table
+      :columns="columns"
+      :data-source="clientAssignedIpsModal.rows"
+      :row-key="r => r.inboundId"
+      :pagination="false"
+      size="small"
+      bordered
+      :scroll="{ x: 720 }"
+    >
+      <template slot="inbound" slot-scope="text, row">
+        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+          <span style="font-weight:600;">[[ row.remark || ('#' + row.inboundId) ]]</span>
+          <a-tag style="margin:0; font-size:11px;">#[[ row.inboundId ]]</a-tag>
+          <a-tag v-if="!row.enable" color="red" style="margin:0; font-size:11px;">{{ i18n "disabled" }}</a-tag>
+        </div>
+      </template>
+
+      <template slot="protocol" slot-scope="text, row">
+        <a-tag color="purple" style="margin:0;">[[ protocolLabel(row.protocol) ]]<span v-if="row.port">:[[ row.port ]]</span></a-tag>
+      </template>
+
+      <template slot="pool" slot-scope="text, row">
+        <template v-if="row.hasPool && row.ranges && row.ranges.length">
+          <div v-for="(rng, i) in row.ranges" :key="'r-'+i" style="font-family:var(--font-mono); font-size:12px;">
+            <span v-if="row.protocol === 'openvpn'" style="opacity:0.7;">UDP: </span>[[ rng ]]
+          </div>
+          <template v-if="row.protocol === 'openvpn'">
+            <div v-for="(rng, i) in row.ranges" :key="'rt-'+i" style="font-family:var(--font-mono); font-size:12px; opacity:0.85;">
+              <span style="opacity:0.7;">TCP: </span>[[ String(rng).replace(/^10\.2\./, '10.3.') ]]
+            </div>
+          </template>
+        </template>
+        <span v-else style="opacity:0.5;">-</span>
+      </template>
+
+      <template slot="addresses" slot-scope="text, row">
+        <template v-if="row.addresses && row.addresses.length">
+          <div style="display:flex; flex-wrap:wrap; gap:6px;">
+            <a-tooltip v-for="ip in row.addresses" :key="ip" title='{{ i18n "copy" }}'>
+              <a-tag
+                color="blue"
+                style="margin:0; cursor:pointer; font-family:var(--font-mono);"
+                @click="copyIp(ip)"
+              >
+                <span v-if="row.protocol === 'openvpn' && ip.startsWith('10.2.')" style="opacity:0.75; margin-inline-end:4px;">UDP</span>
+                <span v-else-if="row.protocol === 'openvpn' && ip.startsWith('10.3.')" style="opacity:0.75; margin-inline-end:4px;">TCP</span>
+                [[ ip ]]
+                <a-icon type="copy" style="margin-inline-start:4px; font-size:11px;"></a-icon>
+              </a-tag>
+            </a-tooltip>
+          </div>
+        </template>
+        <span v-else style="opacity:0.55; font-size:12px;">-</span>
+      </template>
+
+      <template slot="action" slot-scope="text, row">
+        <a-button
+          v-if="row.hasPool"
+          size="small"
+          type="primary"
+          ghost
+          icon="swap"
+          @click="openChangeIp(row)"
+        >
+          Change IP
+        </a-button>
+        <span v-else style="opacity:0.45;">-</span>
+      </template>
+    </a-table>
+
+    <div
+      v-if="changePanel.visible"
+      style="margin-top:14px; padding:14px; border-radius:10px; border:1px solid var(--border); background:var(--surface-2);"
+    >
+      <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <strong>Change IP</strong>
+          <a-tag color="purple" style="margin:0;">[[ changePanel.remark || ('#' + changePanel.inboundId) ]]</a-tag>
+          <a-tag style="margin:0;">[[ protocolLabel(changePanel.protocol) ]]</a-tag>
+        </div>
+        <a-button size="small" type="link" icon="close" @click="closeChangeIp"></a-button>
+      </div>
+
+      <a-spin :spinning="changePanel.loading">
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <a-select
+            v-model="changePanel.selectedSlot"
+            show-search
+            option-filter-prop="children"
+            placeholder="Select an available IP"
+            :style="{ flex: '1 1 300px', minWidth: '240px' }"
+            :dropdown-class-name="themeSwitcher.currentTheme"
+          >
+            <a-select-option
+              v-for="opt in changePanel.options"
+              :key="opt.slot"
+              :value="opt.slot"
+            >
+              [[ opt.label ]][[ opt.current ? ' (Current)' : '' ]]
+            </a-select-option>
+          </a-select>
+          <a-button
+            type="primary"
+            icon="check"
+            :loading="changePanel.saving"
+            :disabled="changePanel.selectedSlot === null || changePanel.selectedSlot === changePanel.currentSlot"
+            @click="saveChangeIp"
+          >
+            {{ i18n "confirm" }}
+          </a-button>
+          <a-button @click="closeChangeIp">{{ i18n "cancel" }}</a-button>
+        </div>
+        <a-alert
+          v-if="changePanel.protocol === 'wg-c' || changePanel.protocol === 'awg' || changePanel.protocol === 'gre'"
+          type="warning"
+          show-icon
+          style="margin-top:10px;"
+          message="This protocol embeds the client IP inside its config file. Re-import the updated .conf or QR code on the client device after changing IP."
+        ></a-alert>
+      </a-spin>
+    </div>
+  </a-spin>
+</a-modal>
+<script>
+  const clientAssignedIpsModal = {
+    visible: false,
+    loading: false,
+    email: '',
+    title: 'Assigned IPs',
+    rows: [],
+    async show(email) {
+      if (!email) return;
+      this.email = email;
+      this.title = 'Assigned IPs — ' + email;
+      this.rows = [];
+      this.visible = true;
+      await this.fetch();
+    },
+    async fetch() {
+      if (!this.email) return;
+      this.loading = true;
+      try {
+        const msg = await HttpUtil.get('/panel/api/inbounds/clientAssignedIps/' + encodeURIComponent(this.email));
+        if (msg && msg.success && Array.isArray(msg.obj)) {
+          this.rows = msg.obj;
+        } else {
+          this.rows = [];
+        }
+      } catch (e) {
+        this.rows = [];
+      } finally {
+        this.loading = false;
+      }
+    },
+  };
+
+  new Vue({
+    delimiters: ['[[', ']]'],
+    el: '#client-assigned-ips-modal',
+    data: {
+      clientAssignedIpsModal,
+      changePanel: {
+        visible: false,
+        loading: false,
+        saving: false,
+        inboundId: 0,
+        remark: '',
+        protocol: '',
+        currentSlot: null,
+        selectedSlot: null,
+        options: [],
+      },
+      columns: [
+        { title: '{{ i18n "pages.inbounds.remark" }}', scopedSlots: { customRender: 'inbound' }, width: 175 },
+        { title: '{{ i18n "protocol" }}', scopedSlots: { customRender: 'protocol' }, width: 135 },
+        { title: 'IP Range', scopedSlots: { customRender: 'pool' }, width: 195 },
+        { title: 'Assigned IPs', scopedSlots: { customRender: 'addresses' } },
+        { title: '{{ i18n "pages.inbounds.operate" }}', scopedSlots: { customRender: 'action' }, align: 'center', width: 118 },
+      ],
+    },
+    watch: {
+      'clientAssignedIpsModal.visible'(val) {
+        if (!val) this.closeChangeIp();
+      },
+    },
+    computed: {
+      allAssignedIps() {
+        const list = [];
+        (this.clientAssignedIpsModal.rows || []).forEach(r => {
+          (r.addresses || []).forEach(ip => {
+            if (ip && !list.includes(ip)) list.push(ip);
+          });
+        });
+        return list;
+      },
+    },
+    methods: {
+      protocolLabel(proto) {
+        if (typeof ProtocolLabels !== 'undefined' && ProtocolLabels[proto]) {
+          return ProtocolLabels[proto];
+        }
+        return proto;
+      },
+      copyIp(ip) {
+        if (!ip) return;
+        ClipboardManager.copyText(ip).then(ok => {
+          if (ok) Vue.prototype.$message.success('{{ i18n "copied" }}: ' + ip);
+        });
+      },
+      copyAllIps() {
+        if (!this.allAssignedIps.length) return;
+        ClipboardManager.copyText(this.allAssignedIps.join('\n')).then(ok => {
+          if (ok) Vue.prototype.$message.success('{{ i18n "copied" }}');
+        });
+      },
+      reload() {
+        this.closeChangeIp();
+        clientAssignedIpsModal.fetch();
+      },
+      async openChangeIp(row) {
+        if (!row || !row.hasPool || !clientAssignedIpsModal.email) return;
+        this.changePanel.visible = true;
+        this.changePanel.loading = true;
+        this.changePanel.saving = false;
+        this.changePanel.inboundId = row.inboundId;
+        this.changePanel.remark = row.remark || '';
+        this.changePanel.protocol = row.protocol || '';
+        this.changePanel.currentSlot = row.slot;
+        this.changePanel.selectedSlot = row.slot;
+        this.changePanel.options = [];
+        try {
+          const url = '/panel/api/inbounds/' + row.inboundId + '/availableSlots/' + encodeURIComponent(clientAssignedIpsModal.email);
+          const msg = await HttpUtil.get(url);
+          if (msg && msg.success && msg.obj) {
+            this.changePanel.currentSlot = msg.obj.currentSlot;
+            this.changePanel.selectedSlot = msg.obj.currentSlot;
+            this.changePanel.options = Array.isArray(msg.obj.options) ? msg.obj.options : [];
+          }
+        } catch (e) {
+          this.changePanel.options = [];
+        } finally {
+          this.changePanel.loading = false;
+        }
+      },
+      closeChangeIp() {
+        this.changePanel.visible = false;
+        this.changePanel.loading = false;
+        this.changePanel.saving = false;
+        this.changePanel.options = [];
+      },
+      async saveChangeIp() {
+        if (this.changePanel.selectedSlot === null || this.changePanel.selectedSlot === this.changePanel.currentSlot) return;
+        this.changePanel.saving = true;
+        try {
+          const msg = await HttpUtil.post(
+            '/panel/api/inbounds/' + this.changePanel.inboundId + '/changeClientIp',
+            {
+              email: clientAssignedIpsModal.email,
+              slot: this.changePanel.selectedSlot,
+            }
+          );
+          if (msg && msg.success) {
+            this.closeChangeIp();
+            await clientAssignedIpsModal.fetch();
+          }
+        } finally {
+          this.changePanel.saving = false;
+        }
+      },
+    },
+  });
+</script>
+{{end}}

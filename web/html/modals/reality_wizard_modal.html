@@ -1,0 +1,771 @@
+{{define "modals/realityWizardModal"}}
+<a-modal
+  id="reality-wizard-modal"
+  :visible="visible"
+  title="REALITY Domain Finder & Test Lab Wizard"
+  width="920px"
+  :z-index="1030"
+  :closable="true"
+  :mask-closable="false"
+  :footer="null"
+  :class="[themeSwitcher.currentTheme, 'reality-wizard-modal']"
+  @cancel="close"
+>
+  <a-steps :current="step" size="small" style="margin-bottom: 18px;">
+    <a-step title="1. Discover"></a-step>
+    <a-step title="2. Server Probe"></a-step>
+    <a-step title="3. Live Test Lab"></a-step>
+    <a-step title="4. Apply"></a-step>
+  </a-steps>
+
+  <!-- Active Test Lab status strip (shown on any step while lab is running) -->
+  <a-alert
+    v-if="labStatus.running && step !== 2"
+    type="info"
+    show-icon
+    style="margin-bottom: 12px;"
+  >
+    <template slot="message">
+      <span>Live Test Server is running on port <b>[[ labStatus.port ]]</b> ([[ labStatus.domains.length ]] domains).</span>
+      <a-button size="small" type="link" @click="goStep(2)">Open Test Lab</a-button>
+      <a-button size="small" type="danger" ghost :loading="labLoading" @click="stopLab">Stop Lab</a-button>
+    </template>
+  </a-alert>
+
+  <!-- STEP 0: DISCOVER -->
+  <div v-show="step === 0">
+    <a-radio-group v-model="sourceMode" button-style="solid" style="margin-bottom: 14px;">
+      <a-radio-button value="neighbor">Server Neighbors (/24)</a-radio-button>
+      <a-radio-button value="presets">Preset Packs</a-radio-button>
+      <a-radio-button value="crtsh">Brand Subdomains (crt.sh)</a-radio-button>
+      <a-radio-button value="manual">Paste / Upload CSV &amp; TXT</a-radio-button>
+    </a-radio-group>
+
+    <div v-if="sourceMode === 'neighbor'" class="rw-card">
+      <p class="rw-hint">
+        Scans port <b>443</b> across your server's datacenter <code>/24</code> subnet (or a custom IP/CIDR) to extract real neighbor domains directly from their TLS certificates &amp; PTR records. Low latency, unburned, zero third-party API keys.
+      </p>
+      <div class="rw-row">
+        <a-input
+          v-model.trim="neighborInput"
+          placeholder="Leave blank to auto-detect server /24, or enter IP / CIDR (max /24)"
+          style="flex: 1;"
+        ></a-input>
+        <a-button type="primary" icon="radar-chart" :loading="discoverLoading" @click="runDiscover('neighbor', neighborInput)">
+          Scan Neighbors
+        </a-button>
+      </div>
+      <div v-if="discoverInfo" class="rw-meta">
+        [[ discoverInfo ]]
+      </div>
+    </div>
+
+    <div v-if="sourceMode === 'presets'" class="rw-card">
+      <p class="rw-hint">
+        Load curated non-Cloudflare domains known for strong TLS 1.3 + HTTP/2 availability.
+      </p>
+      <div class="rw-row">
+        <a-select v-model="presetGroup" style="flex: 1;" :dropdown-class-name="themeSwitcher.currentTheme">
+          <a-select-option value="all">All Curated Packs</a-select-option>
+          <a-select-option value="bigtech">Big Tech (Apple / Google Assets / Microsoft / AWS)</a-select-option>
+          <a-select-option value="hardware">Hardware &amp; Enterprise (Nvidia / Intel / AMD / Cisco / Oracle / Adobe)</a-select-option>
+          <a-select-option value="cloud_dev">Cloud &amp; Developer Mirrors (Ubuntu / Debian / Kernel / JetBrains / PyPI)</a-select-option>
+        </a-select>
+        <a-button type="primary" icon="download" :loading="discoverLoading" @click="runDiscover('presets', presetGroup)">
+          Load Pack
+        </a-button>
+      </div>
+    </div>
+
+    <div v-if="sourceMode === 'crtsh'" class="rw-card">
+      <p class="rw-hint">
+        Query public Certificate Transparency logs (<code>crt.sh</code>) for quiet subdomains of a large organization (for example <code>nvidia.com</code>, <code>adobe.com</code>, <code>oracle.com</code>).
+      </p>
+      <div class="rw-row">
+        <a-input
+          v-model.trim="crtshInput"
+          placeholder="Root domain, e.g. nvidia.com"
+          style="flex: 1;"
+          @keyup.enter="runDiscover('crtsh', crtshInput)"
+        ></a-input>
+        <a-button type="primary" icon="search" :loading="discoverLoading" @click="runDiscover('crtsh', crtshInput)">
+          Fetch Subdomains
+        </a-button>
+      </div>
+    </div>
+
+    <div v-if="sourceMode === 'manual'" class="rw-card">
+      <p class="rw-hint">
+        Paste domains (one per line, comma-separated, or Tranco CSV rows like <code>1234,example.com</code>) or upload a <code>.txt</code> / <code>.csv</code> file (max 500 per scan).
+      </p>
+      <a-textarea
+        v-model="manualText"
+        :rows="4"
+        placeholder="fonts.googleapis.com&#10;www.oracle.com&#10;5001,example.com"
+      ></a-textarea>
+      <div class="rw-row" style="margin-top: 8px;">
+        <input ref="fileInput" type="file" accept=".txt,.csv" style="display: none;" @change="onFileSelected">
+        <a-button icon="upload" @click="$refs.fileInput.click()">Upload .txt / .csv</a-button>
+        <a-button type="primary" icon="plus" :loading="discoverLoading" @click="parseManualInput">Add to Candidates</a-button>
+      </div>
+    </div>
+
+    <div class="rw-candidates-box">
+      <div class="rw-row" style="justify-content: space-between; margin-bottom: 8px;">
+        <span><b>Candidate List:</b> [[ candidates.length ]] unique domain(s)</span>
+        <a-button v-if="candidates.length > 0" size="small" type="danger" ghost @click="clearCandidates">Clear All</a-button>
+      </div>
+      <div v-if="candidates.length === 0" class="rw-empty">
+        No candidates loaded yet. Pick a discovery method above to populate domains.
+      </div>
+      <div v-else class="rw-tags-wrap">
+        <a-tag
+          v-for="d in candidates.slice(0, 120)"
+          :key="d"
+          closable
+          @close="removeCandidate(d)"
+          style="margin-bottom: 4px;"
+        >[[ d ]]</a-tag>
+        <span v-if="candidates.length > 120" class="rw-meta">...and [[ candidates.length - 120 ]] more</span>
+      </div>
+    </div>
+
+    <div class="rw-footer">
+      <a-button @click="close">Close</a-button>
+      <a-button type="primary" :disabled="candidates.length === 0" @click="goToScanAndRun">
+        Next: Server Probe ([[ candidates.length ]]) <a-icon type="right"></a-icon>
+      </a-button>
+    </div>
+  </div>
+
+  <!-- STEP 1: SERVER PROBE -->
+  <div v-show="step === 1">
+    <div class="rw-row" style="justify-content: space-between; flex-wrap: wrap; margin-bottom: 10px;">
+      <a-space>
+        <a-switch v-model="excludeCloudflare" :disabled="scanStatus.running"></a-switch>
+        <span>Exclude Cloudflare IPs</span>
+      </a-space>
+      <a-space>
+        <a-button v-if="!scanStatus.running" type="primary" icon="thunderbolt" :disabled="candidates.length === 0" @click="startScan">
+          Start Probe
+        </a-button>
+        <a-button v-else type="danger" icon="stop" @click="stopScan">Stop</a-button>
+        <a-button size="small" :disabled="compatibleDomains.length === 0" @click="selectTopCompatible(15)">
+          Select Top 15
+        </a-button>
+        <a-button size="small" :disabled="selectedDomains.length === 0" @click="selectedDomains = []">
+          Clear Selection
+        </a-button>
+      </a-space>
+    </div>
+
+    <div style="margin-bottom: 10px;">
+      <a-progress :percent="scanPercent" :status="scanStatus.running ? 'active' : 'normal'" size="small"></a-progress>
+      <div class="rw-meta">
+        Probed: <b>[[ scanStatus.done ]] / [[ scanStatus.total ]]</b>
+        &nbsp;|&nbsp; Compatible (TLS 1.3 + h2): <b style="color: #52c41a;">[[ scanStatus.compatibleCount ]]</b>
+        &nbsp;|&nbsp; Cloudflare skipped: <b>[[ scanStatus.cloudflareCount ]]</b>
+        &nbsp;|&nbsp; Selected for Live Test: <b>[[ selectedDomains.length ]]</b>
+      </div>
+    </div>
+
+    <div class="rw-table-scroll">
+      <a-table
+        :data-source="scanStatus.results"
+        :columns="scanColumns"
+        :row-key="r => r.domain"
+        :pagination="false"
+        size="small"
+        :row-selection="{ selectedRowKeys: selectedDomains, onChange: onSelectChange, getCheckboxProps: getCheckboxProps }"
+      >
+        <template slot="status" slot-scope="text, record">
+          <a-tag v-if="record.cloudflare && excludeCloudflare" color="orange">Cloudflare</a-tag>
+          <a-tag v-else-if="record.compatible" color="green">TLS 1.3 + h2</a-tag>
+          <a-tag v-else-if="record.tls13" color="gold">TLS 1.3 ([[ record.alpn || 'no h2' ]])</a-tag>
+          <a-tag v-else-if="!record.error" color="red">[[ record.tlsVersion || 'No TLS 1.3' ]]</a-tag>
+          <a-tooltip v-else :title="record.error">
+            <a-tag color="red">Error</a-tag>
+          </a-tooltip>
+        </template>
+        <template slot="latency" slot-scope="text, record">
+          <span v-if="!record.error">[[ record.latencyMs ]] ms</span>
+          <span v-else>-</span>
+        </template>
+        <template slot="info" slot-scope="text, record">
+          <span v-if="!record.error" class="rw-small-info">
+            [[ record.remoteIp ]]<template v-if="record.certExpiry"> • Exp [[ record.certExpiry ]]</template>
+          </span>
+          <span v-else class="rw-small-info rw-err">[[ record.error ]]</span>
+        </template>
+        <template slot="action" slot-scope="text, record">
+          <a-button v-if="record.compatible" size="small" type="link" @click="chooseWinner(record.domain, true)">
+            Use Directly
+          </a-button>
+        </template>
+      </a-table>
+    </div>
+
+    <div class="rw-footer">
+      <a-button @click="goStep(0)"><a-icon type="left"></a-icon> Back</a-button>
+      <a-button type="primary" :disabled="selectedDomains.length === 0" @click="goStep(2)">
+        Next: Live Test Lab ([[ selectedDomains.length ]]) <a-icon type="right"></a-icon>
+      </a-button>
+    </div>
+  </div>
+
+  <!-- STEP 2: LIVE TEST LAB -->
+  <div v-show="step === 2">
+    <div class="rw-card">
+      <p class="rw-hint">
+        Starts an isolated temporary <b>VLESS + REALITY (SNI-Mux)</b> test listener on a single port (without restarting your main Xray or affecting live users). Import the temporary subscription into <b>v2rayNG / v2rayN</b> to test Real Delay &amp; Speed on your local ISPs (MCI, Irancell, etc.).
+      </p>
+      <div class="rw-row" style="flex-wrap: wrap;">
+        <div>
+          <span class="rw-field-label">Test Port:</span>
+          <a-input-number v-model="labPort" :min="1" :max="65535" :disabled="labStatus.running" style="width: 110px;"></a-input-number>
+        </div>
+        <div style="flex: 1; min-width: 180px;">
+          <span class="rw-field-label">Server Address:</span>
+          <a-input v-model.trim="labHost" :disabled="labStatus.running" placeholder="Domain or Public IP" style="width: calc(100% - 105px);"></a-input>
+        </div>
+        <a-space>
+          <a-button v-if="!labStatus.running" type="primary" icon="play-circle" :loading="labLoading" :disabled="selectedDomains.length === 0" @click="startLab">
+            Start Test Server ([[ Math.min(selectedDomains.length, 40) ]])
+          </a-button>
+          <a-button v-else type="danger" icon="stop" :loading="labLoading" @click="stopLab">
+            Stop Test Server
+          </a-button>
+        </a-space>
+      </div>
+      <div v-if="labPort === 443 && !labStatus.running" class="rw-meta" style="margin-top: 6px;">
+        Note: Port 443 only works when no active inbound or panel service is already using 443; otherwise use <code>8443</code> or <code>2096</code>.
+      </div>
+    </div>
+
+    <div v-if="labStatus.running" style="margin-top: 12px;">
+      <div class="rw-lab-grid">
+        <div class="rw-lab-sub">
+          <div style="margin-bottom: 6px;"><b>Temporary Subscription URL</b> (valid while lab is running, auto-expires in 2h):</div>
+          <div class="rw-row">
+            <a-input :value="fullSubUrl" read-only style="flex: 1;"></a-input>
+            <a-button type="primary" icon="copy" @click="copyText(fullSubUrl)">Copy</a-button>
+          </div>
+          <div class="rw-meta" style="margin-top: 8px;">
+            1. Scan QR or paste the subscription link in <b>v2rayNG / v2rayN</b>.<br>
+            2. Run <b>Real Delay / Speed Test All</b> on mobile data (MCI / Irancell) and Wi-Fi.<br>
+            3. Click <b>Pick Winner</b> on the fastest domain below.
+          </div>
+        </div>
+        <div class="rw-lab-qr">
+          <canvas ref="labQrCanvas" @click="copyText(fullSubUrl)" title="Click to copy subscription URL" style="cursor: pointer; border-radius: 6px;"></canvas>
+        </div>
+      </div>
+
+      <div class="rw-table-scroll" style="margin-top: 12px; max-height: 220px;">
+        <a-table
+          :data-source="labStatus.domains"
+          :columns="labColumns"
+          :row-key="r => r.domain"
+          :pagination="false"
+          size="small"
+        >
+          <template slot="hits" slot-scope="text, record">
+            <a-tag :color="record.hits > 0 ? 'green' : 'default'">[[ record.hits ]] hits</a-tag>
+          </template>
+          <template slot="action" slot-scope="text, record">
+            <a-space>
+              <a-button size="small" icon="copy" @click="copyText(record.link)">Link</a-button>
+              <a-button size="small" type="primary" @click="chooseWinner(record.domain, false)">Pick Winner</a-button>
+            </a-space>
+          </template>
+        </a-table>
+      </div>
+    </div>
+
+    <div class="rw-footer">
+      <a-button @click="goStep(1)"><a-icon type="left"></a-icon> Back</a-button>
+      <a-button type="primary" :disabled="!winnerDomain && selectedDomains.length === 0" @click="goStep(3)">
+        Next: Apply Winner <a-icon type="right"></a-icon>
+      </a-button>
+    </div>
+  </div>
+
+  <!-- STEP 3: APPLY -->
+  <div v-show="step === 3">
+    <div class="rw-card">
+      <h4 style="margin-top: 0;">Selected REALITY Target &amp; SNI</h4>
+      <div class="rw-row" style="margin-bottom: 10px;">
+        <a-select
+          v-model="winnerDomain"
+          show-search
+          placeholder="Select winning domain"
+          style="flex: 1;"
+          :dropdown-class-name="themeSwitcher.currentTheme"
+        >
+          <a-select-option v-for="d in winnerOptions" :key="d" :value="d">[[ d ]]</a-select-option>
+        </a-select>
+        <a-button icon="copy" :disabled="!winnerDomain" @click="copyText(winnerDomain + ':443')">Copy Target</a-button>
+      </div>
+      <div v-if="winnerDomain" class="rw-meta">
+        Target: <code>[[ winnerDomain ]]:443</code> &nbsp;|&nbsp; SNI: <code>[[ winnerDomain ]]</code>
+      </div>
+      <div v-if="labStatus.running" style="margin-top: 12px;">
+        <a-checkbox v-model="stopLabOnApply">Stop temporary Live Test Server when applying</a-checkbox>
+      </div>
+    </div>
+
+    <div class="rw-footer">
+      <a-button @click="goStep(2)"><a-icon type="left"></a-icon> Back</a-button>
+      <a-space>
+        <a-button v-if="labStatus.running" type="danger" ghost :loading="labLoading" @click="stopLab">Stop Test Server</a-button>
+        <a-button type="primary" icon="check" :disabled="!winnerDomain" :loading="labLoading" @click="applyWinner">
+          [[ hasInboundCallback ? 'Apply to Inbound' : 'Create VLESS + REALITY Inbound' ]]
+        </a-button>
+      </a-space>
+    </div>
+  </div>
+</a-modal>
+
+<script>
+  const realityWizardModal = {
+    visible: false,
+    onApply: null,
+  };
+
+  const realityWizardVue = new Vue({
+    delimiters: ["[[", "]]"],
+    el: "#reality-wizard-modal",
+    data: {
+      visible: false,
+      hasInboundCallback: false,
+      onApplyCallback: null,
+      step: 0,
+      sourceMode: "neighbor",
+      neighborInput: "",
+      presetGroup: "all",
+      crtshInput: "",
+      manualText: "",
+      discoverLoading: false,
+      discoverInfo: "",
+      candidates: [],
+      excludeCloudflare: true,
+      scanStatus: {
+        running: false,
+        excludeCloudflare: true,
+        total: 0,
+        done: 0,
+        compatibleCount: 0,
+        cloudflareCount: 0,
+        results: [],
+      },
+      scanPollTimer: null,
+      selectedDomains: [],
+      labPort: 8443,
+      labHost: window.location.hostname || "",
+      labLoading: false,
+      labStatus: {
+        running: false,
+        port: 8443,
+        publicHost: "",
+        subPath: "",
+        domains: [],
+      },
+      labPollTimer: null,
+      winnerDomain: "",
+      stopLabOnApply: true,
+      scanColumns: [
+        { title: "Domain", dataIndex: "domain", key: "domain" },
+        { title: "TLS 1.3 / Status", key: "status", scopedSlots: { customRender: "status" } },
+        { title: "Latency", key: "latency", width: 90, scopedSlots: { customRender: "latency" } },
+        { title: "Details", key: "info", scopedSlots: { customRender: "info" } },
+        { title: "", key: "action", width: 100, scopedSlots: { customRender: "action" } },
+      ],
+      labColumns: [
+        { title: "Domain", dataIndex: "domain", key: "domain" },
+        { title: "Live Traffic", key: "hits", width: 100, scopedSlots: { customRender: "hits" } },
+        { title: "Action", key: "action", width: 170, scopedSlots: { customRender: "action" } },
+      ],
+    },
+    computed: {
+      scanPercent() {
+        if (!this.scanStatus.total) return 0;
+        return Math.min(100, Math.round((this.scanStatus.done * 100) / this.scanStatus.total));
+      },
+      compatibleDomains() {
+        return (this.scanStatus.results || [])
+          .filter(r => r.compatible)
+          .map(r => r.domain);
+      },
+      fullSubUrl() {
+        if (!this.labStatus.subPath) return "";
+        const base = (typeof basePath !== "undefined" ? basePath : "/").replace(/\/$/, "");
+        return window.location.origin + base + "/" + this.labStatus.subPath.replace(/^\//, "");
+      },
+      winnerOptions() {
+        const set = new Set();
+        const add = d => { if (d) set.add(d); };
+        add(this.winnerDomain);
+        (this.labStatus.domains || []).forEach(x => add(x.domain));
+        this.selectedDomains.forEach(add);
+        this.compatibleDomains.forEach(add);
+        return Array.from(set);
+      },
+    },
+    methods: {
+      open(opts = {}) {
+        this.onApplyCallback = typeof opts.onApply === "function" ? opts.onApply : null;
+        this.hasInboundCallback = !!this.onApplyCallback;
+        if (!this.labHost) {
+          this.labHost = window.location.hostname || "";
+        }
+        this.visible = true;
+        this.refreshLabStatus(true);
+        if (this.scanStatus.running) {
+          this.startScanPoll();
+        }
+      },
+      close() {
+        this.visible = false;
+        this.stopScanPoll();
+        this.stopLabPoll();
+      },
+      goStep(nextStep) {
+        this.step = nextStep;
+        if (nextStep === 2) {
+          this.refreshLabStatus(true);
+        } else {
+          this.stopLabPoll();
+        }
+        if (nextStep === 3 && !this.winnerDomain) {
+          this.winnerDomain = this.winnerOptions[0] || "";
+        }
+      },
+      mergeCandidates(list) {
+        const set = new Set(this.candidates);
+        let added = 0;
+        (list || []).forEach(d => {
+          const clean = String(d || "").trim().toLowerCase();
+          if (clean && !set.has(clean)) {
+            set.add(clean);
+            added++;
+          }
+        });
+        this.candidates = Array.from(set).slice(0, 500);
+        return added;
+      },
+      clearCandidates() {
+        this.candidates = [];
+        this.discoverInfo = "";
+      },
+      removeCandidate(domain) {
+        this.candidates = this.candidates.filter(d => d !== domain);
+      },
+      async runDiscover(mode, input) {
+        this.discoverLoading = true;
+        this.discoverInfo = "";
+        try {
+          const msg = await HttpUtil.post("/panel/api/server/realityWizard/discover", {
+            mode: mode,
+            input: input || "",
+          });
+          if (msg && msg.success && msg.obj) {
+            const domains = msg.obj.domains || [];
+            const added = this.mergeCandidates(domains);
+            if (mode === "neighbor") {
+              this.discoverInfo = `Scanned ${msg.obj.scannedIps || 0} IPs in ${msg.obj.baseCidr || "-"}: ${msg.obj.open443 || 0} open :443, found ${domains.length} domains (+${added} added).`;
+            } else {
+              this.discoverInfo = `Loaded ${domains.length} domains (+${added} added).`;
+            }
+          }
+        } finally {
+          this.discoverLoading = false;
+        }
+      },
+      async parseManualInput() {
+        if (!this.manualText.trim()) return;
+        this.discoverLoading = true;
+        try {
+          const msg = await HttpUtil.post("/panel/api/server/realityWizard/parseDomains", {
+            text: this.manualText,
+          });
+          if (msg && msg.success && msg.obj) {
+            const added = this.mergeCandidates(msg.obj.domains || []);
+            this.$message.success(`Added ${added} domain(s)`);
+            this.manualText = "";
+          }
+        } finally {
+          this.discoverLoading = false;
+        }
+      },
+      onFileSelected(ev) {
+        const file = ev.target && ev.target.files && ev.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = async (e) => {
+          this.manualText = String((e && e.target && e.target.result) || "").slice(0, 200000);
+          await this.parseManualInput();
+        };
+        reader.readAsText(file);
+        ev.target.value = "";
+      },
+      async goToScanAndRun() {
+        this.step = 1;
+        await this.startScan();
+      },
+      async startScan() {
+        if (this.candidates.length === 0) return;
+        this.selectedDomains = [];
+        const msg = await HttpUtil.post("/panel/api/server/realityWizard/scanStart", {
+          domainsText: this.candidates.join("\n"),
+          excludeCloudflare: this.excludeCloudflare ? "true" : "false",
+        });
+        if (msg && msg.success && msg.obj) {
+          this.scanStatus = msg.obj;
+          if (this.scanStatus.running) {
+            this.startScanPoll();
+          }
+        }
+      },
+      async stopScan() {
+        const msg = await HttpUtil.post("/panel/api/server/realityWizard/scanStop", {});
+        if (msg && msg.success && msg.obj) {
+          this.scanStatus = msg.obj;
+        }
+        this.stopScanPoll();
+      },
+      startScanPoll() {
+        this.stopScanPoll();
+        this.scanPollTimer = setInterval(async () => {
+          if (!this.visible) {
+            this.stopScanPoll();
+            return;
+          }
+          const msg = await HttpUtil.get("/panel/api/server/realityWizard/scanStatus");
+          if (msg && msg.success && msg.obj) {
+            this.scanStatus = msg.obj;
+            if (!this.scanStatus.running) {
+              this.stopScanPoll();
+              if (this.selectedDomains.length === 0) {
+                this.selectTopCompatible(15);
+              }
+            }
+          }
+        }, 700);
+      },
+      stopScanPoll() {
+        if (this.scanPollTimer) {
+          clearInterval(this.scanPollTimer);
+          this.scanPollTimer = null;
+        }
+      },
+      onSelectChange(selectedKeys) {
+        this.selectedDomains = selectedKeys.slice(0, 40);
+      },
+      getCheckboxProps(record) {
+        return {
+          props: {
+            disabled: !record.tls13 || (this.excludeCloudflare && record.cloudflare),
+          },
+        };
+      },
+      selectTopCompatible(limit) {
+        this.selectedDomains = this.compatibleDomains.slice(0, limit);
+      },
+      async startLab() {
+        if (this.selectedDomains.length === 0) return;
+        this.labLoading = true;
+        try {
+          const msg = await HttpUtil.post("/panel/api/server/realityWizard/labStart", {
+            domainsText: this.selectedDomains.slice(0, 40).join("\n"),
+            port: String(this.labPort || 8443),
+            host: this.labHost || window.location.hostname || "",
+          });
+          if (msg && msg.success && msg.obj) {
+            this.labStatus = msg.obj;
+            this.startLabPoll();
+            this.$nextTick(() => this.renderQr());
+          }
+        } finally {
+          this.labLoading = false;
+        }
+      },
+      async stopLab() {
+        this.labLoading = true;
+        try {
+          const msg = await HttpUtil.post("/panel/api/server/realityWizard/labStop", {});
+          if (msg && msg.success && msg.obj) {
+            this.labStatus = msg.obj;
+          }
+          this.stopLabPoll();
+        } finally {
+          this.labLoading = false;
+        }
+      },
+      async refreshLabStatus(pollIfRunning) {
+        const msg = await HttpUtil.get("/panel/api/server/realityWizard/labStatus");
+        if (msg && msg.success && msg.obj) {
+          this.labStatus = msg.obj;
+          if (this.labStatus.running) {
+            if (this.labStatus.port) this.labPort = this.labStatus.port;
+            if (this.labStatus.publicHost) this.labHost = this.labStatus.publicHost;
+            if (pollIfRunning) {
+              this.startLabPoll();
+            }
+            this.$nextTick(() => this.renderQr());
+          }
+        }
+      },
+      startLabPoll() {
+        this.stopLabPoll();
+        this.labPollTimer = setInterval(async () => {
+          if (!this.visible || this.step !== 2) {
+            this.stopLabPoll();
+            return;
+          }
+          const msg = await HttpUtil.get("/panel/api/server/realityWizard/labStatus");
+          if (msg && msg.success && msg.obj) {
+            this.labStatus = msg.obj;
+            if (!this.labStatus.running) {
+              this.stopLabPoll();
+            }
+          }
+        }, 2000);
+      },
+      stopLabPoll() {
+        if (this.labPollTimer) {
+          clearInterval(this.labPollTimer);
+          this.labPollTimer = null;
+        }
+      },
+      renderQr() {
+        const canvas = this.$refs.labQrCanvas;
+        const url = this.fullSubUrl;
+        if (!canvas || !url || typeof QRious === "undefined") return;
+        new QRious({
+          element: canvas,
+          value: url,
+          size: 148,
+          background: "#ffffff",
+          foreground: "#000000",
+        });
+      },
+      async copyText(text) {
+        if (!text) return;
+        const ok = await ClipboardManager.copyText(text);
+        if (ok) {
+          this.$message.success("Copied");
+        }
+      },
+      chooseWinner(domain, applyImmediately) {
+        this.winnerDomain = domain;
+        if (applyImmediately && this.hasInboundCallback) {
+          this.applyWinner();
+          return;
+        }
+        this.step = 3;
+      },
+      async applyWinner() {
+        const domain = (this.winnerDomain || "").trim();
+        if (!domain) return;
+        if (this.labStatus.running && this.stopLabOnApply) {
+          await this.stopLab();
+        }
+        if (this.onApplyCallback) {
+          this.onApplyCallback(domain);
+          this.close();
+          return;
+        }
+        this.close();
+        if (typeof app !== "undefined" && typeof app.openAddRealityInbound === "function") {
+          app.openAddRealityInbound(domain);
+        }
+      },
+    },
+  });
+
+  realityWizardModal.open = (opts) => realityWizardVue.open(opts);
+</script>
+
+<style>
+  .reality-wizard-modal .rw-card {
+    border: 1px solid rgba(128, 128, 128, 0.25);
+    border-radius: 8px;
+    padding: 12px 14px;
+    margin-bottom: 12px;
+  }
+  .reality-wizard-modal .rw-hint {
+    margin: 0 0 10px 0;
+    font-size: 13px;
+    opacity: 0.85;
+  }
+  .reality-wizard-modal .rw-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .reality-wizard-modal .rw-meta {
+    margin-top: 6px;
+    font-size: 12px;
+    opacity: 0.8;
+  }
+  .reality-wizard-modal .rw-candidates-box {
+    border: 1px dashed rgba(128, 128, 128, 0.35);
+    border-radius: 8px;
+    padding: 10px 12px;
+    min-height: 92px;
+    max-height: 180px;
+    overflow-y: auto;
+  }
+  .reality-wizard-modal .rw-empty {
+    text-align: center;
+    padding: 18px 8px;
+    opacity: 0.65;
+    font-size: 13px;
+  }
+  .reality-wizard-modal .rw-table-scroll {
+    max-height: 310px;
+    overflow-y: auto;
+    border: 1px solid rgba(128, 128, 128, 0.2);
+    border-radius: 6px;
+  }
+  .reality-wizard-modal .rw-small-info {
+    font-size: 12px;
+    opacity: 0.82;
+  }
+  .reality-wizard-modal .rw-small-info.rw-err {
+    color: #ff4d4f;
+  }
+  .reality-wizard-modal .rw-lab-grid {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    flex-wrap: wrap;
+    border: 1px solid rgba(128, 128, 128, 0.25);
+    border-radius: 8px;
+    padding: 12px;
+  }
+  .reality-wizard-modal .rw-lab-sub {
+    flex: 1;
+    min-width: 240px;
+  }
+  .reality-wizard-modal .rw-lab-qr {
+    padding: 6px;
+    background: #ffffff;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .reality-wizard-modal .rw-field-label {
+    margin-right: 6px;
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .reality-wizard-modal .rw-footer {
+    margin-top: 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+</style>
+{{end}}
