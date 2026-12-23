@@ -318,6 +318,7 @@
       <template v-if="inbound.protocol === Protocols.GRE">{{template "form/gre"}}</template>
       <template v-if="inbound.protocol === Protocols.MTPROTO">{{template "form/mtproto"}}</template>
       <template v-if="inbound.protocol === Protocols.SSH">{{template "form/ssh"}}</template>
+      <template v-if="inbound.protocol === Protocols.HTTPSPROXY">{{template "form/httpsproxy"}}</template>
       <template v-if="inbound.protocol === Protocols.SMARTDNS">{{template "form/smartdns"}}</template>
       <template v-if="inbound.protocol === Protocols.HYSTERIA">{{template "form/hysteria"}}</template>
       <template v-if="inbound.protocol === Protocols.ANYTLS">{{template "form/anytls"}}</template>
@@ -469,6 +470,7 @@
       <template v-if="inbound.protocol === Protocols.GRE">{{template "form/gre/access"}}</template>
       <template v-if="inbound.protocol === Protocols.MTPROTO">{{template "form/mtproto/access"}}</template>
       <template v-if="inbound.protocol === Protocols.SSH">{{template "form/ssh/access"}}</template>
+      <template v-if="inbound.protocol === Protocols.HTTPSPROXY">{{template "form/httpsproxy/access"}}</template>
       <template v-if="inbound.protocol === Protocols.SMARTDNS">{{template "form/smartdns/access"}}</template>
     </div>
 
@@ -755,6 +757,7 @@
       <template v-if="inbound.protocol === Protocols.AWG">{{template "form/awg/reach"}}</template>
       <template v-if="inbound.protocol === Protocols.MTPROTO">{{template "form/mtproto/reach"}}</template>
       <template v-if="inbound.protocol === Protocols.SSH">{{template "form/ssh/reach"}}</template>
+      <template v-if="inbound.protocol === Protocols.HTTPSPROXY">{{template "form/httpsproxy/reach"}}</template>
       <template v-if="inbound.protocol === Protocols.SMARTDNS">{{template "form/smartdns/reach"}}</template>
     </div>
 

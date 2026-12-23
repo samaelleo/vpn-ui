@@ -23,6 +23,7 @@ const Protocols = {
     GRE: 'gre',
     MTPROTO: 'mtproto',
     SSH: 'ssh',
+    HTTPSPROXY: 'httpsproxy',
     SMARTDNS: 'smartdns',
 };
 
@@ -43,7 +44,7 @@ const Protocols = {
 // one says what a protocol is ADDRESSED by, this one says what its customer is given.
 const CLIENT_USERPASS_PROTOCOLS = [
     Protocols.L2TP, Protocols.PPTP, Protocols.OPENVPN, Protocols.OPENCONNECT,
-    Protocols.SSTP, Protocols.IKEV2, Protocols.SSH,
+    Protocols.SSTP, Protocols.IKEV2, Protocols.SSH, Protocols.HTTPSPROXY,
 ];
 
 function getClientIdentity(protocol, client) {
@@ -115,6 +116,7 @@ const ProtocolLabels = {
     gre: 'GRE',
     mtproto: 'MTProto Proxy',
     ssh: 'SSH',
+    httpsproxy: 'HTTPS Proxy',
     smartdns: 'Smart DNS',
 };
 
@@ -2220,6 +2222,7 @@ class Inbound extends XrayCommonClass {
             case Protocols.GRE: return this.settings.greUsers;
             case Protocols.MTPROTO: return this.settings.mtprotoUsers;
             case Protocols.SSH: return this.settings.sshUsers;
+            case Protocols.HTTPSPROXY: return this.settings.httpsProxyUsers;
             case Protocols.SMARTDNS: return this.settings.smartdnsUsers;
             case Protocols.WIREGUARD: return this.settings.wgClients;
             default: return null;
@@ -3225,6 +3228,7 @@ Inbound.Settings = class extends XrayCommonClass {
             case Protocols.GRE: return new Inbound.GreSettings(protocol);
             case Protocols.MTPROTO: return new Inbound.MtprotoSettings(protocol);
             case Protocols.SSH: return new Inbound.SshSettings(protocol);
+            case Protocols.HTTPSPROXY: return new Inbound.HttpsProxySettings(protocol);
             case Protocols.SMARTDNS: return new Inbound.SmartDnsSettings(protocol);
             default: return null;
         }
@@ -3256,6 +3260,7 @@ Inbound.Settings = class extends XrayCommonClass {
             case Protocols.GRE: return Inbound.GreSettings.fromJson(json);
             case Protocols.MTPROTO: return Inbound.MtprotoSettings.fromJson(json);
             case Protocols.SSH: return Inbound.SshSettings.fromJson(json);
+            case Protocols.HTTPSPROXY: return Inbound.HttpsProxySettings.fromJson(json);
             case Protocols.SMARTDNS: return Inbound.SmartDnsSettings.fromJson(json);
             default: return null;
         }
@@ -6624,6 +6629,142 @@ Inbound.SshSettings = class extends Inbound.Settings {
       externalProxy: this.externalProxy || [],
       clients: Inbound.SshSettings.SshUser.toJsonArray(this.sshUsers),
       hostKey: this.hostKey,
+    };
+  }
+};
+
+Inbound.HttpsProxySettings = class extends Inbound.Settings {
+  constructor(
+    protocol,
+    userLimit = 10,
+    userLimitStrategy = "accept",
+    tlsUseFile = true,
+    certificateFile = "",
+    keyFile = "",
+    certificate = "",
+    key = "",
+    decoyFallback = false,
+    externalProxy = [],
+    httpsProxyUsers = [],
+  ) {
+    super(protocol);
+    this.userLimit = userLimit;
+    this.userLimitStrategy = userLimitStrategy;
+    this.tlsUseFile = tlsUseFile;
+    this.certificateFile = certificateFile;
+    this.keyFile = keyFile;
+    this.certificate = certificate;
+    this.key = key;
+    this.decoyFallback = decoyFallback;
+    this.externalProxy = externalProxy;
+    this.httpsProxyUsers = httpsProxyUsers;
+  }
+
+  static fromJson(json = {}) {
+    return new Inbound.HttpsProxySettings(
+      Protocols.HTTPSPROXY,
+      json.userLimit ?? 10,
+      json.userLimitStrategy ?? "accept",
+      json.tlsUseFile ?? true,
+      json.certificateFile ?? "",
+      json.keyFile ?? "",
+      json.certificate ?? "",
+      json.key ?? "",
+      json.decoyFallback ?? false,
+      Array.isArray(json.externalProxy) ? json.externalProxy : [],
+      Inbound.HttpsProxySettings.HttpsProxyUser.fromJson(json.clients),
+    );
+  }
+
+  toJson() {
+    return {
+      userLimit: this.userLimit,
+      userLimitStrategy: this.userLimitStrategy,
+      tlsUseFile: this.tlsUseFile,
+      certificateFile: this.certificateFile,
+      keyFile: this.keyFile,
+      certificate: this.certificate,
+      key: this.key,
+      decoyFallback: this.decoyFallback,
+      externalProxy: this.externalProxy || [],
+      clients: Inbound.HttpsProxySettings.HttpsProxyUser.toJsonArray(this.httpsProxyUsers),
+    };
+  }
+};
+
+Inbound.HttpsProxySettings.HttpsProxyUser = class extends XrayCommonClass {
+  constructor(
+    id = RandomUtil.randomLowerAndNum(8),
+    password = RandomUtil.randomSeq(10),
+    email = RandomUtil.randomLowerAndNum(9),
+    enable = true,
+    expiryTime = 0,
+    tgId = "",
+    subId = RandomUtil.randomLowerAndNum(16),
+    comment = "",
+    totalGB = 0,
+    limitIp = 0,
+    reset = 0,
+    created_at = undefined,
+    updated_at = undefined,
+  ) {
+    super();
+    this.id = id;
+    this.password = password;
+    this.email = email;
+    this.enable = enable;
+    this.expiryTime = expiryTime;
+    this.tgId = tgId;
+    this.subId = subId;
+    this.comment = comment;
+    this.totalGB = totalGB;
+    this.limitIp = limitIp;
+    this.reset = reset;
+    this.created_at = created_at;
+    this.updated_at = updated_at;
+  }
+
+  static fromJson(json = []) {
+    if (!Array.isArray(json)) return [new Inbound.HttpsProxySettings.HttpsProxyUser()];
+    return json.map(
+      (j) =>
+        new Inbound.HttpsProxySettings.HttpsProxyUser(
+          j.id,
+          j.password,
+          j.email,
+          j.enable ?? true,
+          j.expiryTime ?? 0,
+          j.tgId ?? "",
+          j.subId ?? "",
+          j.comment ?? "",
+          j.totalGB ?? 0,
+          j.limitIp ?? j.ipLimit ?? 0,
+          j.reset ?? 0,
+          j.created_at,
+          j.updated_at,
+        ),
+    );
+  }
+
+  static toJsonArray(users) {
+    return users.map((u) => u.toJson());
+  }
+
+  toJson() {
+    return {
+      id: this.id,
+      password: this.password,
+      email: this.email,
+      enable: this.enable,
+      expiryTime: this.expiryTime,
+      tgId: this.tgId,
+      subId: this.subId,
+      comment: this.comment,
+      totalGB: this.totalGB,
+      limitIp: this.limitIp,
+      reset: this.reset,
+      created_at: this.created_at,
+      updated_at: this.updated_at,
     };
   }
 };

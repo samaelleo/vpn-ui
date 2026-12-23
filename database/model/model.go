@@ -32,6 +32,7 @@ const (
 	GRE         Protocol = "gre"
 	MTPROTO     Protocol = "mtproto"
 	SSH         Protocol = "ssh"
+	HTTPSPROXY  Protocol = "httpsproxy"
 	SMARTDNS    Protocol = "smartdns"
 	// Native Xray protocols like vmess/vless/trojan: the core terminates them
 	// itself, so they take no dokodemo/socks derivation, no core install and no

@@ -117,6 +117,7 @@ type Server struct {
 	greService         service.GreService
 	mtprotoService     service.MtprotoService
 	sshService         service.SshService
+	httpsProxyService  service.HttpsProxyService
 	smartDnsService    service.SmartDnsService
 	sshOutboundService service.SshOutboundService
 	vpnOutboundService service.VpnOutboundService
@@ -367,6 +368,7 @@ func (s *Server) startTask() {
 	s.greService.InitGre()
 	s.mtprotoService.InitMtproto()
 	s.sshService.InitSsh()
+	s.httpsProxyService.InitHttpsProxy()
 	s.smartDnsService.InitSmartDns()
 	// BEFORE anything dials, which is why it is here and not beside InitVpnOutbound
 	// below. A carrier is a device plus a routing table, and whatever rides on it sends
@@ -649,6 +651,7 @@ func (s *Server) Stop() error {
 	service.GetProcManager().StopAll()
 	// SSH is an in-binary listener, not a supervised child, so StopAll does not cover it.
 	s.sshService.StopServices()
+	s.httpsProxyService.StopServices()
 	s.sshOutboundService.StopAll()
 	// Client tunnels are kernel netdevs (and, for some protocols, their own client
 	// daemons), so they outlive the panel unless they are taken down explicitly.

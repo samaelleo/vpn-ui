@@ -31,6 +31,7 @@ type XrayTrafficJob struct {
 	greService         service.GreService
 	mtprotoService     service.MtprotoService
 	sshService         service.SshService
+	httpsProxyService  service.HttpsProxyService
 	smartDnsService    service.SmartDnsService
 	vpnOutboundService service.VpnOutboundService
 	nftService         service.NftService
@@ -256,6 +257,8 @@ func (j *XrayTrafficJob) Run() {
 		j.mtprotoService.CollectTraffic(), j.inboundService.SingleInboundIdByEmail("mtproto")))
 	clientTraffics = appendUnrecorded(clientTraffics, stampSourceInbound(
 		j.sshService.CollectTraffic(), j.inboundService.SingleInboundIdByEmail("ssh")))
+	clientTraffics = appendUnrecorded(clientTraffics, stampSourceInbound(
+		j.httpsProxyService.CollectTraffic(), j.inboundService.SingleInboundIdByEmail("httpsproxy")))
 
 	// Level-triggered enforcement: disconnect any STILL-connected client that is no
 	// longer allowed (quota/expiry hit, or disabled in settings). The edge-triggered
@@ -278,6 +281,7 @@ func (j *XrayTrafficJob) Run() {
 	// SSH: close the live sessions of any disabled account and trim every account to
 	// its User Limit. The server owns every net.Conn, so this is an in-process close.
 	j.sshService.KillDisabledSessions()
+	j.httpsProxyService.KillDisabledSessions()
 
 	// Skip DB update if no traffic to process
 	if len(traffics) == 0 && len(clientTraffics) == 0 {

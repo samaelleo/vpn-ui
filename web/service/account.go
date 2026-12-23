@@ -302,7 +302,7 @@ func validateChangedClientIdentities(protocol model.Protocol, clients []model.Cl
 			return err
 		}
 		switch protocol {
-		case model.L2TP, model.PPTP, model.OPENVPN, model.OPENCONNECT, model.SSTP, model.IKEV2, model.SSH:
+		case model.L2TP, model.PPTP, model.OPENVPN, model.OPENCONNECT, model.SSTP, model.IKEV2, model.SSH, model.HTTPSPROXY:
 			if err := ValidateVpnUsername(client.ID); err != nil {
 				return err
 			}

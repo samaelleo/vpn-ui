@@ -34,8 +34,9 @@ type InboundController struct {
 	awgService     service.AwgService
 	greService     service.GreService
 	mtprotoService  service.MtprotoService
-	sshService      service.SshService
-	smartDnsService service.SmartDnsService
+	sshService        service.SshService
+	httpsProxyService service.HttpsProxyService
+	smartDnsService   service.SmartDnsService
 }
 
 // NewInboundController creates a new InboundController and sets up its routes.
@@ -377,6 +378,18 @@ func (a *InboundController) sshChanged(clientOnly bool) {
 	a.sshService.KillDisabledSessions()
 	// The paired socks inbound (its account list and this inbound's routing tag) is
 	// built from the SSH settings, so Xray must pick the change up.
+	a.xrayService.SetToNeedRestart()
+}
+
+func (a *InboundController) onHttpsProxyChanged()       { a.httpsProxyChanged(false) }
+func (a *InboundController) onHttpsProxyClientChanged() { a.httpsProxyChanged(true) }
+func (a *InboundController) httpsProxyChanged(clientOnly bool) {
+	if !clientOnly {
+		if err := a.httpsProxyService.RestartServices(); err != nil {
+			logger.Warning("HTTPS Proxy: service restart failed:", err)
+		}
+	}
+	a.httpsProxyService.KillDisabledSessions()
 	a.xrayService.SetToNeedRestart()
 }
 
@@ -736,6 +749,8 @@ func (a *InboundController) addInbound(c *gin.Context) {
 		a.onMtprotoChanged()
 	} else if inbound.Protocol == model.SSH {
 		a.onSshChanged()
+	} else if inbound.Protocol == model.HTTPSPROXY {
+		a.onHttpsProxyChanged()
 	} else if inbound.Protocol == model.SMARTDNS {
 		a.onSmartDnsChanged()
 	} else if inbound.Protocol == model.WireGuard {
@@ -823,6 +838,8 @@ func (a *InboundController) delInbound(c *gin.Context) {
 		a.onMtprotoChanged()
 	} else if oldInbound != nil && oldInbound.Protocol == model.SSH {
 		a.onSshChanged()
+	} else if oldInbound != nil && oldInbound.Protocol == model.HTTPSPROXY {
+		a.onHttpsProxyChanged()
 	} else if oldInbound != nil && oldInbound.Protocol == model.SMARTDNS {
 		a.onSmartDnsChanged()
 	} else if oldInbound != nil && oldInbound.Protocol == model.WireGuard {
@@ -925,6 +942,8 @@ func (a *InboundController) updateInbound(c *gin.Context) {
 		a.onMtprotoChanged()
 	} else if inbound.Protocol == model.SSH {
 		a.onSshChanged()
+	} else if inbound.Protocol == model.HTTPSPROXY {
+		a.onHttpsProxyChanged()
 	} else if inbound.Protocol == model.SMARTDNS {
 		a.onSmartDnsChanged()
 	} else if inbound.Protocol == model.WireGuard {
@@ -1358,6 +1377,8 @@ func (a *InboundController) delInboundClient(c *gin.Context) {
 		a.onMtprotoChanged()
 	} else if oldInbound != nil && oldInbound.Protocol == model.SSH {
 		a.onSshChanged()
+	} else if oldInbound != nil && oldInbound.Protocol == model.HTTPSPROXY {
+		a.onHttpsProxyChanged()
 	} else if oldInbound != nil && oldInbound.Protocol == model.SMARTDNS {
 		a.onSmartDnsChanged()
 	} else if oldInbound != nil && oldInbound.Protocol == model.WireGuard {
@@ -1663,6 +1684,8 @@ func (a *InboundController) bulkUpdateClients(c *gin.Context) {
 			a.onMtprotoClientChanged()
 		case string(model.SSH):
 			a.onSshClientChanged()
+		case string(model.HTTPSPROXY):
+			a.onHttpsProxyClientChanged()
 		case string(model.SMARTDNS):
 			a.onSmartDnsClientChanged()
 		default:

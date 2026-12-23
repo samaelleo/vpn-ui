@@ -363,20 +363,26 @@ func protocolSettingDefaults(protocol model.Protocol) []settingDefault {
 		}
 
 	case model.SSH:
-		// Inbound.SshSettings. userLimit 10 = ten concurrent devices, which is what the
-		// constructor (and therefore the Add form) uses. fromJson resolves an ABSENT
-		// value to 1 instead, matching effectiveSshK(nil) for inbounds stored before the
-		// field existed; a caller who omits the key here is creating a NEW inbound, so
-		// the constructor's 10 is the right reading. 0 is still settable and SSH is the
-		// one protocol where it really does mean no cap at all.
 		return []settingDefault{
 			def("userLimit", 10),
 			def("userLimitStrategy", "accept"),
 			def("externalProxy", emptyList()),
 			def("clients", noClients()),
-			// Minted by SshService on first use and kept stable so a client's host-key
-			// pin holds across restarts. Never set from outside.
 			def("hostKey", ""),
+		}
+
+	case model.HTTPSPROXY:
+		return []settingDefault{
+			def("userLimit", 10),
+			def("userLimitStrategy", "accept"),
+			def("tlsUseFile", true),
+			def("certificateFile", ""),
+			def("keyFile", ""),
+			def("certificate", ""),
+			def("key", ""),
+			def("decoyFallback", false),
+			def("externalProxy", emptyList()),
+			def("clients", noClients()),
 		}
 
 	case model.SMARTDNS:

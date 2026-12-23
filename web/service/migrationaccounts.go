@@ -672,7 +672,7 @@ func extractAccountCredential(account *model.Account, entry map[string]any, prot
 		set("password", &account.Password, str("password"))
 	case model.Hysteria, model.Hysteria2:
 		set("auth", &account.Auth, str("auth"))
-	case model.L2TP, model.PPTP, model.OPENVPN, model.OPENCONNECT, model.SSTP, model.IKEV2, model.SSH:
+	case model.L2TP, model.PPTP, model.OPENVPN, model.OPENCONNECT, model.SSTP, model.IKEV2, model.SSH, model.HTTPSPROXY:
 		set("vpnUsername", &account.VpnUsername, str("id"))
 		set("password", &account.Password, str("password"))
 	case model.MTPROTO:

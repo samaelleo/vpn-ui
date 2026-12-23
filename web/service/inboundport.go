@@ -91,7 +91,7 @@ func inboundPortClaims(inbound *model.Inbound) []portClaim {
 	case model.WGC, model.AWG, model.WireGuard, model.TUIC, model.Hysteria, model.Hysteria2:
 		return []portClaim{{port: inbound.Port, network: "udp"}}
 
-	case model.OPENCONNECT, model.SSTP, model.MTPROTO, model.SSH, model.ANYTLS, model.NAIVE:
+	case model.OPENCONNECT, model.SSTP, model.MTPROTO, model.SSH, model.HTTPSPROXY, model.ANYTLS, model.NAIVE:
 		return []portClaim{{port: inbound.Port, network: "tcp"}}
 
 	case model.SMARTDNS:

@@ -122,7 +122,7 @@ func applyAccountCredential(entry map[string]any, account *model.Account, inboun
 		// identity these are addressed by (clientIdentityKey).
 		entry["id"] = account.VpnUsername
 		entry["password"] = account.Password
-	case model.SSH:
+	case model.SSH, model.HTTPSPROXY:
 		// SSH's "id" is a REAL login username, compared directly against what the
 		// client offers (web/service/ssh.go:371). It is emphatically not the email,
 		// despite two in-tree comments that say so. Rendering the email here would
@@ -685,7 +685,7 @@ func overwriteAccountCredential(account *model.Account, entry map[string]any, pr
 		set(&account.Password, str("password"))
 	case model.Hysteria, model.Hysteria2:
 		set(&account.Auth, str("auth"))
-	case model.L2TP, model.PPTP, model.OPENVPN, model.OPENCONNECT, model.SSTP, model.IKEV2, model.SSH:
+	case model.L2TP, model.PPTP, model.OPENVPN, model.OPENCONNECT, model.SSTP, model.IKEV2, model.SSH, model.HTTPSPROXY:
 		set(&account.VpnUsername, str("id"))
 		set(&account.Password, str("password"))
 	case model.MTPROTO:
@@ -731,7 +731,7 @@ func liftCarriedCredentials(account *model.Account, entry map[string]any, protoc
 	}
 	if protocol != model.L2TP && protocol != model.PPTP && protocol != model.OPENVPN &&
 		protocol != model.OPENCONNECT && protocol != model.SSTP && protocol != model.IKEV2 &&
-		protocol != model.SSH {
+		protocol != model.SSH && protocol != model.HTTPSPROXY {
 		set(&account.Password, str("password"))
 	}
 }
@@ -1452,7 +1452,7 @@ func (s *AccountService) ensureCredentialsFor(tx *gorm.DB, accountId int, inboun
 		need(&account.Password, dashless)
 	case model.Hysteria, model.Hysteria2:
 		need(&account.Auth, dashless)
-	case model.L2TP, model.PPTP, model.OPENVPN, model.OPENCONNECT, model.SSTP, model.IKEV2, model.SSH:
+	case model.L2TP, model.PPTP, model.OPENVPN, model.OPENCONNECT, model.SSTP, model.IKEV2, model.SSH, model.HTTPSPROXY:
 		need(&account.VpnUsername, dashless)
 		need(&account.Password, dashless)
 	case model.MTPROTO:

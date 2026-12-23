@@ -54,8 +54,9 @@ type XrayService struct {
 	awgService     AwgService
 	greService     GreService
 	mtprotoService  MtprotoService
-	sshService      SshService
-	smartDnsService SmartDnsService
+	sshService        SshService
+	httpsProxyService HttpsProxyService
+	smartDnsService   SmartDnsService
 	xrayAPI         xray.XrayAPI
 }
 
@@ -501,6 +502,18 @@ func (s *XrayService) GetXrayConfig() (*xray.Config, error) {
 			continue
 		}
 		if socksConfig := s.sshService.GetSocksConfig(sshInbound); socksConfig != nil {
+			xrayConfig.InboundConfigs = append(xrayConfig.InboundConfigs, *socksConfig)
+		}
+	}
+
+	// Inject the loopback socks inbound each HTTPS Proxy inbound egresses through.
+	// Per-client identity rides the socks username (the account email).
+	httpsProxyInbounds, _ := s.httpsProxyService.GetHttpsProxyInbounds()
+	for _, hpInbound := range httpsProxyInbounds {
+		if !hpInbound.Enable {
+			continue
+		}
+		if socksConfig := s.httpsProxyService.GetSocksConfig(hpInbound); socksConfig != nil {
 			xrayConfig.InboundConfigs = append(xrayConfig.InboundConfigs, *socksConfig)
 		}
 	}

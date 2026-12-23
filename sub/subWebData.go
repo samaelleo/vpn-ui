@@ -89,7 +89,7 @@ func (s *SubService) GetWebViewLinksAndCards(subId string, host string) ([]strin
 			}
 
 			switch inbound.Protocol {
-			case model.L2TP, model.PPTP, model.OPENCONNECT, model.SSTP, model.IKEV2, model.OPENVPN, model.SSH, model.MTPROTO:
+			case model.L2TP, model.PPTP, model.OPENCONNECT, model.SSTP, model.IKEV2, model.OPENVPN, model.SSH, model.HTTPSPROXY, model.MTPROTO:
 				tgUrl := ""
 				if inbound.Protocol == model.MTPROTO {
 					if rawTg := s.genMtprotoLink(inbound, client.Email); rawTg != "" {
@@ -200,7 +200,7 @@ func buildVpnCredentialCards(inbound *model.Inbound, c *model.Client, fallbackHo
 		// Show port only where the client app actually needs or accepts a custom port.
 		displayPort := 0
 		switch inbound.Protocol {
-		case model.OPENCONNECT, model.SSTP, model.OPENVPN, model.SSH, model.MTPROTO:
+		case model.OPENCONNECT, model.SSTP, model.OPENVPN, model.SSH, model.HTTPSPROXY, model.MTPROTO:
 			displayPort = ep.port
 		}
 
@@ -240,6 +240,8 @@ func webVpnProtocolLabel(p model.Protocol, settings map[string]any) string {
 		return "OpenVPN"
 	case model.SSH:
 		return "SSH"
+	case model.HTTPSPROXY:
+		return "HTTPS Proxy"
 	case model.MTPROTO:
 		return "Telegram MTProto"
 	default:

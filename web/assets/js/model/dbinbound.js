@@ -228,6 +228,10 @@ class DBInbound {
                 // SSH relay is account-based: many username/password accounts per
                 // inbound (the in-binary SSH server authenticates each login).
                 return true;
+            case Protocols.HTTPSPROXY:
+                // HTTPS Proxy relay is account-based: many username/password accounts per
+                // inbound (the in-binary TLS HTTP CONNECT proxy authenticates each login).
+                return true;
             case Protocols.SMARTDNS:
                 return true;
             case Protocols.WIREGUARD:

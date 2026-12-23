@@ -65,6 +65,7 @@ var protocolSettingValidators = map[model.Protocol]func(map[string]any) error{
 	model.GRE:         validateGreSettings,
 	model.MTPROTO:     validateMtprotoSettings,
 	model.SSH:         validateSshSettings,
+	model.HTTPSPROXY:  validateHttpsProxySettings,
 	model.SMARTDNS:    validateSmartDnsSettings,
 	model.ANYTLS:      validateAnytlsSettings,
 	model.TUIC:        validateTuicSettings,
@@ -370,6 +371,26 @@ func validateSshSettings(m map[string]any) error {
 	}
 	if _, _, err := optString(m, "hostKey"); err != nil {
 		return err
+	}
+	return checkExternalProxy(m)
+}
+
+func validateHttpsProxySettings(m map[string]any) error {
+	if err := checkUserLimit(m); err != nil {
+		return err
+	}
+	if err := checkUserLimitStrategy(m); err != nil {
+		return err
+	}
+	for _, key := range []string{"tlsUseFile", "decoyFallback"} {
+		if _, _, err := optBool(m, key); err != nil {
+			return err
+		}
+	}
+	for _, key := range []string{"certificateFile", "keyFile", "certificate", "key"} {
+		if _, _, err := optString(m, key); err != nil {
+			return err
+		}
 	}
 	return checkExternalProxy(m)
 }

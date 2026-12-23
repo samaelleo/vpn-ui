@@ -487,7 +487,7 @@ func (s *SubService) genConnectionCard(inbound *model.Inbound, email string) str
 		if c.Secret != "" {
 			details = append(details, "secret="+c.Secret)
 		}
-	case model.SSH:
+	case model.SSH, model.HTTPSPROXY:
 		details = append(details, "user="+c.ID)
 		if c.Password != "" {
 			details = append(details, "pass="+c.Password)
@@ -657,6 +657,8 @@ func protocolLabel(p model.Protocol) string {
 		return "MTProto"
 	case model.SSH:
 		return "SSH"
+	case model.HTTPSPROXY:
+		return "HTTPS Proxy"
 	case model.ANYTLS:
 		return "AnyTLS"
 	case model.TUIC:

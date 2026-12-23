@@ -812,7 +812,7 @@ func (s *InboundService) checkPPPUsernamesForDuplicates(protocol string, clients
 // would refuse names nobody can log in with.
 var vpnLoginProtocols = []model.Protocol{
 	model.L2TP, model.PPTP, model.OPENVPN, model.OPENCONNECT,
-	model.SSTP, model.IKEV2, model.SSH,
+	model.SSTP, model.IKEV2, model.SSH, model.HTTPSPROXY,
 }
 
 func isVpnLoginProtocol(protocol model.Protocol) bool {
@@ -1095,7 +1095,7 @@ func isVpnProtocol(p model.Protocol) bool {
 // PAIRED socks inbound the panel builds separately (GetSocksConfig), sharing this
 // inbound's tag.
 func isRelayProtocol(p model.Protocol) bool {
-	return p == model.MTPROTO || p == model.SSH
+	return p == model.MTPROTO || p == model.SSH || p == model.HTTPSPROXY
 }
 
 // hasDerivedXrayInbound reports whether what this inbound contributes to Xray is
@@ -2301,7 +2301,7 @@ func (s *InboundService) buildTargetClientFromSource(source model.Client, target
 		// on the next ReconcileSecrets sweep.
 		target.ID = email
 		target.Secret = s.generateRandomCredential(targetProtocol) // dashless uuid = the 32 hex chars telemt wants
-	case model.WGC, model.AWG, model.GRE, model.SSH, model.SMARTDNS:
+	case model.WGC, model.AWG, model.GRE, model.SSH, model.HTTPSPROXY, model.SMARTDNS:
 		// Email-identity protocols: their settings JSON stores id=email and the
 		// panel's client models derive id from email, so a random credential here
 		// would name an account that does not exist.
