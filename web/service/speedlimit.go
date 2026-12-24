@@ -270,7 +270,7 @@ func ipLimitEnforcedInCore(inb *model.Inbound) bool {
 	if inb == nil {
 		return false
 	}
-	return !isVpnProtocol(inb.Protocol) && inb.Protocol != model.SSH && inb.Protocol != model.MTPROTO && inb.Protocol != model.SMARTDNS
+	return !isVpnProtocol(inb.Protocol) && inb.Protocol != model.SSH && inb.Protocol != model.HTTPSPROXY && inb.Protocol != model.MTPROTO && inb.Protocol != model.SMARTDNS
 }
 
 // The two IP Limit strategies, spelled once. These are the VPN User Limit's words

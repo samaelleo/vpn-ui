@@ -253,7 +253,7 @@ func (s *XrayService) GetXrayConfig() (*xray.Config, error) {
 		// Omitting a protocol here is not a no-op: its raw settings would be handed to
 		// Xray as a native inbound, Xray would reject the unknown protocol, and the
 		// WHOLE core would fail to start, taking every other inbound down with it.
-		if inbound.Protocol == "l2tp" || inbound.Protocol == "pptp" || inbound.Protocol == "openvpn" || inbound.Protocol == "openconnect" || inbound.Protocol == "sstp" || inbound.Protocol == "ikev2" || inbound.Protocol == "wg-c" || inbound.Protocol == "awg" || inbound.Protocol == "gre" || inbound.Protocol == "mtproto" || inbound.Protocol == "ssh" || inbound.Protocol == "smartdns" {
+		if inbound.Protocol == "l2tp" || inbound.Protocol == "pptp" || inbound.Protocol == "openvpn" || inbound.Protocol == "openconnect" || inbound.Protocol == "sstp" || inbound.Protocol == "ikev2" || inbound.Protocol == "wg-c" || inbound.Protocol == "awg" || inbound.Protocol == "gre" || inbound.Protocol == "mtproto" || inbound.Protocol == "ssh" || inbound.Protocol == model.HTTPSPROXY || inbound.Protocol == "smartdns" {
 			continue
 		}
 		// get settings clients
@@ -594,7 +594,7 @@ func buildXrayNativeEmailSet() map[string]bool {
 		if !inbound.Enable {
 			continue
 		}
-		if isVpnProtocol(inbound.Protocol) || inbound.Protocol == model.MTPROTO || inbound.Protocol == model.SSH || inbound.Protocol == model.SMARTDNS {
+		if isVpnProtocol(inbound.Protocol) || inbound.Protocol == model.MTPROTO || inbound.Protocol == model.SSH || inbound.Protocol == model.HTTPSPROXY || inbound.Protocol == model.SMARTDNS {
 			continue
 		}
 		clients, ok := parseSettingsClients(inbound.Settings)
