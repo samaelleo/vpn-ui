@@ -155,7 +155,7 @@ func countedByPanel(p model.Protocol) bool {
 // once, here, so the figure a membership DISPLAYS cannot end up disagreeing with the
 // set of inbounds the attribution was willing to consider.
 func mayHoldCoreTraffic(p model.Protocol) bool {
-	return !isVpnProtocol(p) && p != model.SMARTDNS
+	return !isVpnProtocol(p) && !isRelayProtocol(p) && p != model.SMARTDNS
 }
 
 // membershipUsageRow is one membership's share, joined to the identity it belongs to
