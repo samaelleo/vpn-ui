@@ -1,6 +1,9 @@
 {{define "modals/ruleModal"}}
 <a-modal id="rule-modal" v-model="ruleModal.visible" :title="ruleModal.title" @ok="ruleModal.ok" :confirm-loading="ruleModal.confirmLoading" :closable="true" :mask-closable="false" :ok-text="ruleModal.okText" cancel-text='{{ i18n "close" }}' :class="themeSwitcher.currentTheme">
   <a-form :colon="false" :label-col="{ md: {span:8} }" :wrapper-col="{ md: {span:14} }">
+    <a-form-item label='Rule Tag'>
+      <a-input v-model.trim="ruleModal.rule.remark" placeholder="Optional label (e.g. Direct Iran, AI via US)"></a-input>
+    </a-form-item>
     <a-form-item>
       <template slot="label">
         <a-tooltip>
@@ -137,6 +140,7 @@
     confirm: null,
     rule: {
       type: "field",
+      remark: "",
       domain: "",
       ip: "",
       port: "",
@@ -171,6 +175,7 @@
       this.confirm = confirm;
       this.visible = true;
       if (isEdit) {
+        this.rule.remark = rule.remark || "";
         this.rule.domain = rule.domain ? rule.domain.join(',') : [];
         this.rule.ip = rule.ip ? rule.ip.join(',') : [];
         this.rule.port = rule.port;
@@ -188,6 +193,7 @@
         this.rule.balancerTag = rule.balancerTag ? rule.balancerTag : "";
       } else {
         this.rule = {
+          remark: "",
           domain: "",
           ip: "",
           port: "",
@@ -258,6 +264,7 @@
       rule = {};
       newRule = {};
       rule.type = "field";
+      rule.remark = value.remark ? String(value.remark).trim() : "";
       rule.domain = value.domain.length > 0 ? value.domain.split(',').map(s => s.trim()) : [];
       rule.ip = value.ip.length > 0 ? value.ip.split(',').map(s => s.trim()) : [];
       rule.port = value.port;

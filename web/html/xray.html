@@ -242,6 +242,7 @@
   const rulesColumns = [
     { title: "#", align: 'center', width: 15, scopedSlots: { customRender: 'action' } },
     { title: '{{ i18n "pages.inbounds.enable" }}', align: 'center', width: 12, scopedSlots: { customRender: 'enable' } },
+    { title: '{{ i18n "pages.xray.outbound.tag" }}', dataIndex: 'remark', align: 'center', width: 18, ellipsis: true },
     {
       title: '{{ i18n "pages.xray.rules.source"}}', children: [
         { title: 'IP', dataIndex: "sourceIP", align: 'center', width: 20, ellipsis: true },

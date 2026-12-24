@@ -179,6 +179,10 @@ func filterDisabledXrayConfig(xrayConfig *xray.Config, preDisabledTags map[strin
 						delete(rule, "enabled")
 						modified = true
 					}
+					if _, hasRemark := rule["remark"]; hasRemark {
+						delete(rule, "remark")
+						modified = true
+					}
 					filteredRules = append(filteredRules, rule)
 				}
 				router["rules"] = filteredRules
