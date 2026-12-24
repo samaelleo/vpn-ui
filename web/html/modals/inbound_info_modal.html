@@ -201,11 +201,14 @@
           <td>{{ i18n "usage" }}</td>
           <td>
             <a-tag color="green">[[
-              SizeFormatter.sizeFormat(infoModal.clientStats.up +
-              infoModal.clientStats.down) ]]</a-tag>
-            <a-tag>↑ [[ SizeFormatter.sizeFormat(infoModal.clientStats.up)
-              ]] / [[ SizeFormatter.sizeFormat(infoModal.clientStats.down)
+              SizeFormatter.sizeFormat((infoModal.clientStats.inboundUp !== undefined ? infoModal.clientStats.inboundUp : infoModal.clientStats.up) +
+              (infoModal.clientStats.inboundDown !== undefined ? infoModal.clientStats.inboundDown : infoModal.clientStats.down)) ]]</a-tag>
+            <a-tag>↑ [[ SizeFormatter.sizeFormat(infoModal.clientStats.inboundUp !== undefined ? infoModal.clientStats.inboundUp : infoModal.clientStats.up)
+              ]] / [[ SizeFormatter.sizeFormat(infoModal.clientStats.inboundDown !== undefined ? infoModal.clientStats.inboundDown : infoModal.clientStats.down)
               ]] ↓</a-tag>
+            <a-tag v-if="infoModal.clientStats.inboundUp !== undefined && ((infoModal.clientStats.up + infoModal.clientStats.down) !== (infoModal.clientStats.inboundUp + infoModal.clientStats.inboundDown))" color="blue">
+              All inbounds: [[ SizeFormatter.sizeFormat(infoModal.clientStats.up + infoModal.clientStats.down) ]]
+            </a-tag>
           </td>
         </tr>
         <tr>
