@@ -2,7 +2,7 @@
 <a-space direction="vertical" size="middle">
     <a-button type="primary" icon="plus" @click="addRule">{{ i18n "pages.xray.rules.add" }}</a-button>
     <a-table-sortable :columns="isMobile ? rulesMobileColumns : rulesColumns" bordered :row-key="r => r.key"
-        :data-source="routingRuleData" :scroll="isMobile ? {} : { x: 1000 }" :pagination="false" :indent-size="0"
+        :data-source="routingRuleData" :scroll="isMobile ? {} : { x: 1560 }" :pagination="false" :indent-size="0"
         :row-class-name="ruleRowClassName"
         v-on:onSort="replaceRule">
         <template slot="enable" slot-scope="text, rule, index">

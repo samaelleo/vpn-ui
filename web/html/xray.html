@@ -240,34 +240,34 @@
 {{template "modals/nordModal"}}
 <script>
   const rulesColumns = [
-    { title: "#", align: 'center', width: 15, scopedSlots: { customRender: 'action' } },
-    { title: '{{ i18n "pages.inbounds.enable" }}', align: 'center', width: 12, scopedSlots: { customRender: 'enable' } },
-    { title: '{{ i18n "pages.xray.outbound.tag" }}', dataIndex: 'remark', align: 'center', width: 18, ellipsis: true },
+    { title: "#", align: 'center', width: 72, scopedSlots: { customRender: 'action' } },
+    { title: '{{ i18n "pages.inbounds.enable" }}', align: 'center', width: 78, scopedSlots: { customRender: 'enable' } },
+    { title: '{{ i18n "pages.xray.outbound.tag" }}', dataIndex: 'remark', align: 'center', width: 130, ellipsis: true },
     {
       title: '{{ i18n "pages.xray.rules.source"}}', children: [
-        { title: 'IP', dataIndex: "sourceIP", align: 'center', width: 20, ellipsis: true },
-        { title: '{{ i18n "pages.inbounds.port" }}', dataIndex: 'sourcePort', align: 'center', width: 10, ellipsis: true },
-        { title: 'VLESS Route', dataIndex: 'vlessRoute', align: 'center', width: 15, ellipsis: true }]
+        { title: 'IP', dataIndex: "sourceIP", align: 'center', width: 120, ellipsis: true },
+        { title: '{{ i18n "pages.inbounds.port" }}', dataIndex: 'sourcePort', align: 'center', width: 70, ellipsis: true },
+        { title: 'VLESS Route', dataIndex: 'vlessRoute', align: 'center', width: 105, ellipsis: true }]
     },
     {
       title: '{{ i18n "pages.inbounds.network"}}', children: [
-        { title: 'L4', dataIndex: 'network', align: 'center', width: 10 },
-        { title: '{{ i18n "protocol" }}', dataIndex: 'protocol', align: 'center', width: 15, ellipsis: true },
-        { title: 'Attrs', dataIndex: 'attrs', align: 'center', width: 10, ellipsis: true }]
+        { title: 'L4', dataIndex: 'network', align: 'center', width: 60 },
+        { title: '{{ i18n "protocol" }}', dataIndex: 'protocol', align: 'center', width: 85, ellipsis: true },
+        { title: 'Attrs', dataIndex: 'attrs', align: 'center', width: 70, ellipsis: true }]
     },
     {
       title: '{{ i18n "pages.xray.rules.dest"}}', children: [
-        { title: 'IP', dataIndex: 'ip', align: 'center', width: 20, ellipsis: true },
-        { title: '{{ i18n "pages.xray.outbound.domain" }}', dataIndex: 'domain', align: 'center', width: 20, ellipsis: true },
-        { title: '{{ i18n "pages.inbounds.port" }}', dataIndex: 'port', align: 'center', width: 10, ellipsis: true }]
+        { title: 'IP', dataIndex: 'ip', align: 'center', width: 120, ellipsis: true },
+        { title: '{{ i18n "pages.xray.outbound.domain" }}', dataIndex: 'domain', align: 'center', width: 140, ellipsis: true },
+        { title: '{{ i18n "pages.inbounds.port" }}', dataIndex: 'port', align: 'center', width: 70, ellipsis: true }]
     },
     {
       title: '{{ i18n "pages.xray.rules.inbound"}}', children: [
-        { title: '{{ i18n "pages.xray.outbound.tag" }}', dataIndex: 'inboundTag', align: 'center', width: 15, ellipsis: true },
-        { title: '{{ i18n "pages.inbounds.client" }}', dataIndex: 'user', align: 'center', width: 20, ellipsis: true }]
+        { title: '{{ i18n "pages.xray.outbound.tag" }}', dataIndex: 'inboundTag', align: 'center', width: 105, ellipsis: true },
+        { title: '{{ i18n "pages.inbounds.client" }}', dataIndex: 'user', align: 'center', width: 120, ellipsis: true }]
     },
-    { title: '{{ i18n "pages.xray.rules.outbound"}}', dataIndex: 'outboundTag', align: 'center', width: 17, scopedSlots: { customRender: 'outboundTag' } },
-    { title: '{{ i18n "pages.xray.rules.balancer"}}', dataIndex: 'balancerTag', align: 'center', width: 15 },
+    { title: '{{ i18n "pages.xray.rules.outbound"}}', dataIndex: 'outboundTag', align: 'center', width: 120, scopedSlots: { customRender: 'outboundTag' } },
+    { title: '{{ i18n "pages.xray.rules.balancer"}}', dataIndex: 'balancerTag', align: 'center', width: 95 },
   ];
 
   const rulesMobileColumns = [
