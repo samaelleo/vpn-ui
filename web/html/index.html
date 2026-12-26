@@ -90,6 +90,20 @@
           <dt class="bo-spec-key">{{ i18n "pages.index.serverUptime" }}</dt>
           <dd class="bo-spec-val num">[[ TimeFormatter.formatUptime(status.uptime) ]]</dd>
         </div>
+        <div class="bo-spec-row">
+          <span class="bo-spec-ico bo-spec-ico--panel"><svg class="bo-icon bo-icon-14" aria-hidden="true"><use href="#bo-i-clock"></use></svg></span>
+          <dt class="bo-spec-key">Server Time</dt>
+          <dd class="bo-spec-val num" style="display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
+            <span>[[ serverTimeDisplay ]]</span>
+            <a-tooltip v-if="serverTime" :title="serverTimeTooltip">
+              <a-tag :color="serverTimeBadgeColor" style="margin:0; font-size:11px; line-height:18px;">[[ serverTimeBadgeText ]]</a-tag>
+            </a-tooltip>
+            <a-button size="small" icon="sync" :loading="serverTimeLoading" @click="loadServerTime(true)" title="Recheck server clock" style="height:20px; width:20px; padding:0;"></a-button>
+            {{ if .perms.manageOverview }}
+            <a-button v-if="serverTime && serverTime.status !== 'synced'" size="small" type="primary" :loading="serverTimeSyncing" @click="syncServerTime()" style="height:20px; font-size:11px; padding:0 8px;">Sync</a-button>
+            {{ end }}
+          </dd>
+        </div>
         {{ if .perms.accessCoreSettings }}
         <div class="bo-spec-row">
           <span class="bo-spec-ico bo-spec-ico--health"><svg class="bo-icon bo-icon-14" aria-hidden="true"><use href="#bo-i-shield"></use></svg></span>
@@ -1827,6 +1841,12 @@
       // fetchPanelLocation). `checked` is what lets the row distinguish "still
       // looking" from "looked and failed".
       panelLoc: { checked: false, found: false, countryCode: '', ipv4: '', ipv6: '' },
+      serverTime: null,
+      serverTimeLoading: false,
+      serverTimeSyncing: false,
+      serverTimeDeltaMs: 0,
+      serverTimeTick: Date.now(),
+      serverTimeTimer: null,
       // The release-notes dialog shown before an update is armed.
       updateModal: { visible: false },
       // Opened only by the server's one-shot post-update record; see
@@ -2016,6 +2036,39 @@
       },
       // "United States <flag>". Empty (row hidden) until the background lookup
       // lands or when the country could not be determined.
+      serverTimeDisplay() {
+        if (!this.serverTime) return '...';
+        const d = new Date(this.serverTimeTick + this.serverTimeDeltaMs);
+        const pad = n => String(n).padStart(2, '0');
+        const ts = `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
+        return `${ts} UTC`;
+      },
+      serverTimeBadgeColor() {
+        if (!this.serverTime) return 'default';
+        if (this.serverTime.status === 'synced') return 'green';
+        if (this.serverTime.status === 'drift') return 'orange';
+        return 'red';
+      },
+      serverTimeBadgeText() {
+        if (!this.serverTime) return '';
+        if (this.serverTime.status === 'synced') return 'Synced';
+        if (this.serverTime.status === 'drift') {
+          const sec = (this.serverTime.offsetMs / 1000).toFixed(1);
+          return `Drift ${this.serverTime.offsetMs > 0 ? '+' : ''}${sec}s`;
+        }
+        return 'Unsynced';
+      },
+      serverTimeTooltip() {
+        if (!this.serverTime) return '';
+        const parts = [`TZ: ${this.serverTime.timezone}`, `NTP: ${this.serverTime.ntpEnabled ? 'on' : 'off'} / ${this.serverTime.ntpSynced ? 'synced' : 'not synced'}`];
+        if (this.serverTime.offsetChecked) {
+          parts.push(`Offset: ${this.serverTime.offsetMs}ms`);
+        }
+        if (this.serverTime.ntpSource) {
+          parts.push(`Source: ${this.serverTime.ntpSource}`);
+        }
+        return parts.join(' | ');
+      },
       panelLocationText() {
         if (!this.panelLoc.checked) return '';
         const label = GeoUtil.label(this.panelLoc.countryCode);
@@ -2268,6 +2321,40 @@
       // Runs once per overview load. Server-side it is cached for 5 minutes
       // (failures included), so revisiting the dashboard cannot hammer the
       // probe. Failure is recorded, not thrown: the row shows the error text.
+      async loadServerTime(refresh = false) {
+        this.serverTimeLoading = true;
+        try {
+          const url = refresh ? '/panel/api/server/timeSync?refresh=1' : '/panel/api/server/timeSync';
+          const msg = await HttpUtil.get(url);
+          if (msg && msg.success && msg.obj) {
+            this.serverTime = msg.obj;
+            this.serverTimeDeltaMs = msg.obj.serverUnixMs - Date.now();
+            this.serverTimeTick = Date.now();
+          }
+        } catch (e) { /* best-effort */ } finally {
+          this.serverTimeLoading = false;
+        }
+      },
+      async syncServerTime() {
+        this.serverTimeSyncing = true;
+        try {
+          const msg = await HttpUtil.post('/panel/api/server/syncTime');
+          if (msg && msg.obj) {
+            this.serverTime = msg.obj;
+            this.serverTimeDeltaMs = msg.obj.serverUnixMs - Date.now();
+            this.serverTimeTick = Date.now();
+          }
+          if (msg && msg.success) {
+            this.$message.success('Server clock synced');
+          } else {
+            this.$message.warning((msg && msg.msg) || 'Clock sync attempted');
+          }
+        } catch (e) {
+          this.$message.error('Failed to sync server clock');
+        } finally {
+          this.serverTimeSyncing = false;
+        }
+      },
       async fetchPanelLocation() {
         try {
           const msg = await HttpUtil.get('/panel/api/server/panelLocation');
@@ -3508,6 +3595,10 @@
       this.fetchUserStats();
       this.fetchServerName();
       this.fetchPanelLocation();
+      this.loadServerTime(false);
+      this.serverTimeTimer = setInterval(() => {
+        this.serverTimeTick = Date.now();
+      }, 1000);
       // Up front, not only in openGeofiles(), so the badges are already there when
       // the list first paints rather than appearing a round-trip later. A row whose
       // badge has not arrived yet is indistinguishable from one the endpoint could

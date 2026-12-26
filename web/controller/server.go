@@ -59,6 +59,7 @@ func (a *ServerController) initRouter(g *gin.RouterGroup) {
 	g.GET("/userStats", a.userStats)
 	g.GET("/serverName", a.getServerName)
 	g.GET("/panelLocation", a.panelLocation)
+	g.GET("/timeSync", a.getTimeSync)
 	g.GET("/cpuHistory/:bucket", a.getCpuHistoryBucket)
 	g.GET("/getXrayVersion", a.getXrayVersion)
 	// Escalation-class, and DELEGABLE since 2026-07-31: these answer to
@@ -102,6 +103,7 @@ func (a *ServerController) initRouter(g *gin.RouterGroup) {
 	// AND made the grant unreachable for a reseller, whose derived mask never carries
 	// a settings bit, so their AllowOverviewManage column could never do anything.
 	g.POST("/serverName", requireOverviewManage(), a.setServerName)
+	g.POST("/syncTime", requireOverviewManage(), a.syncTime)
 
 	// Panel-wide effects rather than per-inbound, so they follow the Xray permission.
 	g.POST("/stopXrayService", requirePerm(model.PermXraySettings), a.stopXrayService)
@@ -186,6 +188,20 @@ func (a *ServerController) userStats(c *gin.Context) {
 }
 
 // getServerName returns the operator's label for this server, empty when unset.
+func (a *ServerController) getTimeSync(c *gin.Context) {
+	refresh := c.Query("refresh") == "1"
+	jsonObj(c, a.serverService.GetServerTimeInfo(refresh), nil)
+}
+
+func (a *ServerController) syncTime(c *gin.Context) {
+	info, err := a.serverService.SyncServerTime()
+	if err != nil {
+		jsonObj(c, info, err)
+		return
+	}
+	jsonObj(c, info, nil)
+}
+
 func (a *ServerController) getServerName(c *gin.Context) {
 	name, err := a.settingService.GetServerName()
 	if err != nil {
