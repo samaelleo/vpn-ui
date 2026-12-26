@@ -25,6 +25,13 @@
  *    scales recovered from them.
  * ------------------------------------------------------------------ */
 
+@font-face {
+  font-family: 'Twemoji Country Flags';
+  font-display: swap;
+  unicode-range: U+1F1E6-1F1FF, U+1F3F4, U+E0061-E007F;
+  src: url('../TwemojiCountryFlags.woff2') format('woff2');
+}
+
 :root {
   /* spacing */
   --sp-1:4px;
@@ -48,11 +55,11 @@
   --radius-xl:16px;
   --radius-pill:999px;
 
-  /* type. Vazirmatn is @font-face'd in common/page.html and carries the
-     Persian and Arabic locales; keep it ahead of the system stack. */
-  --font-sans:'Vazirmatn UI NL',-apple-system,BlinkMacSystemFont,'Segoe UI',
+  /* type. Twemoji Country Flags renders regional-indicator flag emoji on Windows
+     where Segoe UI Emoji omits them; Vazirmatn carries the Persian and Arabic locales. */
+  --font-sans:'Twemoji Country Flags','Vazirmatn UI NL',-apple-system,BlinkMacSystemFont,'Segoe UI',
               system-ui,Roboto,'Helvetica Neue',Arial,sans-serif;
-  --font-mono:ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,
+  --font-mono:'Twemoji Country Flags',ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,
               'Liberation Mono',monospace;
 
   --fs-xs:11px;
