@@ -32,6 +32,15 @@
                 </a-select>
                 <a-button
                     type="default"
+                    icon="thunderbolt"
+                    :loading="testingAllOutbounds"
+                    :disabled="testingAllOutbounds || outboundData.length === 0"
+                    @click="testAllOutbounds()"
+                >
+                    Real Delay Test All
+                </a-button>
+                <a-button
+                    type="default"
                     icon="dashboard"
                     :disabled="outboundSpeedBatch.running || outboundData.length === 0"
                     @click="startAllOutboundsSpeedTest()"

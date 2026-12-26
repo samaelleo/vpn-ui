@@ -393,6 +393,7 @@
       vpnOutKindList: null,
       outboundsTraffic: [],
       outboundTestStates: {}, // Track testing state and results for each outbound
+      testingAllOutbounds: false,
       outboundSpeedMb: 30,
       outboundSpeedStates: {},
       outboundSpeedBatch: { running: false, speedMb: 30, total: 0, completed: 0, passed: 0, failed: 0, currentTag: '' },
@@ -1291,16 +1292,16 @@
         const exit = this.exitInfo(index);
         return exit ? GeoUtil.countryName(exit.countryCode) : '';
       },
-      async testOutbound(index) {
+      async testOutbound(index, silent = false) {
         const outbound = this.templateSettings.outbounds[index];
         if (!outbound) {
-          Vue.prototype.$message.error('{{ i18n "pages.xray.outbound.testError" }}');
-          return;
+          if (!silent) Vue.prototype.$message.error('{{ i18n "pages.xray.outbound.testError" }}');
+          return false;
         }
 
-        if (outbound.protocol === 'blackhole' || outbound.tag === 'blocked') {
-          Vue.prototype.$message.warning('{{ i18n "pages.xray.outbound.testError" }}: blocked/blackhole outbound');
-          return;
+        if (outbound.protocol === 'blackhole' || outbound.tag === 'blocked' || outbound.protocol === 'dns') {
+          if (!silent) Vue.prototype.$message.warning('{{ i18n "pages.xray.outbound.testError" }}: blocked/blackhole outbound');
+          return false;
         }
 
         // Initialize test state for this outbound if not exists
@@ -1332,20 +1333,27 @@
             this.$set(this.outboundTestStates[index], 'result', result);
             
             if (result.success) {
-              Vue.prototype.$message.success(
-                `{{ i18n "pages.xray.outbound.testSuccess" }}: ${result.delay}ms (${result.statusCode})`
-              );
+              if (!silent) {
+                Vue.prototype.$message.success(
+                  `{{ i18n "pages.xray.outbound.testSuccess" }}: ${result.delay}ms (${result.statusCode})`
+                );
+              }
+              return true;
             } else {
-              Vue.prototype.$message.error(
-                `{{ i18n "pages.xray.outbound.testFailed" }}: ${result.error || 'Unknown error'}`
-              );
+              if (!silent) {
+                Vue.prototype.$message.error(
+                  `{{ i18n "pages.xray.outbound.testFailed" }}: ${result.error || 'Unknown error'}`
+                );
+              }
+              return false;
             }
           } else {
             this.$set(this.outboundTestStates[index], 'result', {
               success: false,
               error: msg.msg || '{{ i18n "pages.xray.outbound.testError" }}'
             });
-            Vue.prototype.$message.error(msg.msg || '{{ i18n "pages.xray.outbound.testError" }}');
+            if (!silent) Vue.prototype.$message.error(msg.msg || '{{ i18n "pages.xray.outbound.testError" }}');
+            return false;
           }
         } catch (error) {
           this.$set(this.outboundTestStates[index], 'testing', false);
@@ -1353,7 +1361,41 @@
             success: false,
             error: error.message || '{{ i18n "pages.xray.outbound.testError" }}'
           });
-          Vue.prototype.$message.error('{{ i18n "pages.xray.outbound.testError" }}: ' + error.message);
+          if (!silent) Vue.prototype.$message.error('{{ i18n "pages.xray.outbound.testError" }}: ' + error.message);
+          return false;
+        }
+      },
+      async testAllOutbounds() {
+        const outbounds = (this.templateSettings && Array.isArray(this.templateSettings.outbounds))
+          ? this.templateSettings.outbounds
+          : [];
+        const indices = [];
+        outbounds.forEach((ob, idx) => {
+          if (!ob || ob.enabled === false) return;
+          if (ob.protocol === 'blackhole' || ob.tag === 'blocked' || ob.protocol === 'dns') return;
+          indices.push(idx);
+        });
+        if (indices.length === 0) {
+          Vue.prototype.$message.info('No enabled outbounds to test');
+          return;
+        }
+        this.testingAllOutbounds = true;
+        let passed = 0;
+        let failed = 0;
+        let cursor = 0;
+        const workerCount = Math.min(4, indices.length);
+        const workers = Array.from({ length: workerCount }, async () => {
+          while (cursor < indices.length) {
+            const idx = indices[cursor++];
+            const ok = await this.testOutbound(idx, true);
+            if (ok) passed++; else failed++;
+          }
+        });
+        try {
+          await Promise.all(workers);
+          Vue.prototype.$message.info(`Real Delay Test finished: ${passed} passed, ${failed} failed`);
+        } finally {
+          this.testingAllOutbounds = false;
         }
       },
       applyOutboundSpeedResults(resultsMap) {
