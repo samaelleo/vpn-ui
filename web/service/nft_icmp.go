@@ -62,6 +62,7 @@ type icmpTarget struct {
 type icmpNatRule struct {
 	iface  string
 	snatIP string
+	mark   uint32
 }
 
 type icmpRuleSpec struct {
@@ -110,6 +111,7 @@ func isVpnIcmpNetlinkRule(r netlink.Rule) bool {
 // Hooks replaced in unit tests so planning, rule reconciliation, and tunnel
 // sync run cleanly without a live kernel or SQLite handle.
 var (
+	icmpEnsureSrcTable = defaultEnsureSrcPolicyTable
 	icmpListNetlinkRules = func() ([]netlink.Rule, error) {
 		return netlink.RuleList(netlink.FAMILY_V4)
 	}
@@ -136,6 +138,86 @@ func defaultSyncVpnIcmpNft() {
 	if err := (&NftService{}).ApplyNftRules(); err != nil {
 		logger.Warning("icmp routing: failed to refresh nftables rules:", err)
 	}
+}
+
+// defaultEnsureSrcPolicyTable resolves an IPv4 sendThrough address's own OS
+// policy-routing rule (e.g. `from 192.168.66.45 lookup 103`) and mirrors that
+// table's default route into a dedicated managed table (40000 + srcTable) so
+// multiple sendThrough IPs sharing a single NIC (e.g. ens160) each egress via
+// their own gateway instead of colliding on 30000 + ifindex.
+func defaultEnsureSrcPolicyTable(srcIP netip.Addr, dev string) (int, bool) {
+	rules, err := icmpListNetlinkRules()
+	if err != nil {
+		return 0, false
+	}
+	bestPrio := -1
+	srcTable := 0
+	targetIP := net.IP(srcIP.AsSlice())
+	for _, r := range rules {
+		if r.Protocol == vpnIcmpRuleProto || r.Src == nil {
+			continue
+		}
+		if r.Table <= 0 || r.Table == unix.RT_TABLE_MAIN || r.Table == unix.RT_TABLE_LOCAL || r.Table >= vpnOutRouteTableBase {
+			continue
+		}
+		if !r.Src.Contains(targetIP) {
+			continue
+		}
+		if ones, _ := r.Src.Mask.Size(); ones != 32 {
+			continue
+		}
+		if bestPrio < 0 || r.Priority < bestPrio {
+			bestPrio = r.Priority
+			srcTable = r.Table
+		}
+	}
+	if srcTable == 0 {
+		return 0, false
+	}
+	link, err := netlink.LinkByName(dev)
+	if err != nil {
+		return 0, false
+	}
+	idx := link.Attrs().Index
+	routes, err := netlink.RouteListFiltered(netlink.FAMILY_V4, &netlink.Route{Table: srcTable}, netlink.RT_FILTER_TABLE)
+	if err != nil {
+		return 0, false
+	}
+	var defRoute *netlink.Route
+	for i := range routes {
+		mr := routes[i]
+		if mr.Type == unix.RTN_BLACKHOLE {
+			continue
+		}
+		if mr.Dst == nil || mr.Dst.IP.Equal(net.IPv4zero) {
+			if mr.LinkIndex == 0 || mr.LinkIndex == idx {
+				defRoute = &mr
+				break
+			}
+		}
+	}
+	if defRoute == nil {
+		return 0, false
+	}
+	managedTable := vpnOutRouteTableBase + 10000 + srcTable
+	bh := &netlink.Route{
+		Table:    managedTable,
+		Dst:      &net.IPNet{IP: net.IPv4zero, Mask: net.CIDRMask(0, 32)},
+		Type:     unix.RTN_BLACKHOLE,
+		Priority: vpnOutBlackholeMetric,
+	}
+	def := &netlink.Route{
+		LinkIndex: idx,
+		Table:     managedTable,
+		Dst:       &net.IPNet{IP: net.IPv4zero, Mask: net.CIDRMask(0, 32)},
+		Gw:        defRoute.Gw,
+		Src:       targetIP,
+		Scope:     defRoute.Scope,
+	}
+	if vpnOutReplaceRoute(bh) == nil && vpnOutReplaceRoute(def) == nil {
+		return managedTable, true
+	}
+	return 0, false
 }
 
 // ensurePinnedFreedomTable ensures an operator-pinned freedom interface (not
@@ -477,7 +559,7 @@ func buildVpnIcmpPlan(nets []vpnNet, routerJSON, outboundsJSON []byte, tunnels [
 	}
 
 	tableSeen := make(map[int]bool)
-	natByIface := make(map[string]icmpNatRule)
+	natByKey := make(map[string]icmpNatRule)
 	recordTarget := func(t icmpTarget) {
 		switch t.kind {
 		case icmpActionDirect:
@@ -488,12 +570,20 @@ func buildVpnIcmpPlan(nets []vpnNet, routerJSON, outboundsJSON []byte, tunnels [
 				plan.tables = append(plan.tables, t.table)
 			}
 			if t.iface != "" {
-				prev, exists := natByIface[t.iface]
+				key := t.iface
+				if t.snatIP != "" && t.mark != 0 {
+					key = fmt.Sprintf("%s#%x", t.iface, t.mark)
+				}
+				prev, exists := natByKey[key]
 				if !exists {
-					natByIface[t.iface] = icmpNatRule{iface: t.iface, snatIP: t.snatIP}
+					mark := uint32(0)
+					if t.snatIP != "" {
+						mark = t.mark
+					}
+					natByKey[key] = icmpNatRule{iface: t.iface, snatIP: t.snatIP, mark: mark}
 				} else if prev.snatIP != t.snatIP {
-					// Mixed sendThrough and masquerade on the same device: fall back to masquerade.
-					natByIface[t.iface] = icmpNatRule{iface: t.iface}
+					// Mixed sendThrough and masquerade on the same key: fall back to masquerade.
+					natByKey[key] = icmpNatRule{iface: t.iface}
 				}
 			}
 		}
@@ -554,13 +644,13 @@ func buildVpnIcmpPlan(nets []vpnNet, routerJSON, outboundsJSON []byte, tunnels [
 	}
 
 	sort.Ints(plan.tables)
-	ifaces := make([]string, 0, len(natByIface))
-	for iface := range natByIface {
-		ifaces = append(ifaces, iface)
+	natKeys := make([]string, 0, len(natByKey))
+	for key := range natByKey {
+		natKeys = append(natKeys, key)
 	}
-	sort.Strings(ifaces)
-	for _, iface := range ifaces {
-		plan.nats = append(plan.nats, natByIface[iface])
+	sort.Strings(natKeys)
+	for _, key := range natKeys {
+		plan.nats = append(plan.nats, natByKey[key])
 	}
 	return plan
 }
@@ -733,9 +823,17 @@ func resolveVpnIcmpTarget(tag string, obsByTag map[string]map[string]any, tunnel
 			if dev == "" || vpnOutIfaceGone(dev) {
 				return icmpTarget{kind: icmpActionDrop}
 			}
-			table := vpnOutTableOf(dev)
+			table := 0
+			if srcTable, ok := icmpEnsureSrcTable(stIP, dev); ok {
+				table = srcTable
+			} else {
+				table = vpnOutTableOf(dev)
+				if !icmpEnsurePinnedTable(dev, table) {
+					return icmpTarget{kind: icmpActionDrop}
+				}
+			}
 			mark := vpnIcmpMarkForTable(table)
-			if mark == 0 || !icmpEnsurePinnedTable(dev, table) {
+			if mark == 0 {
 				return icmpTarget{kind: icmpActionDrop}
 			}
 			return icmpTarget{
@@ -793,7 +891,11 @@ func writeIcmpNatPostRules(b *strings.Builder, plan icmpPlan) {
 	b.WriteString(fmt.Sprintf("add rule ip vpn nat_post ip saddr %s ip daddr %s ip protocol icmp return\n", vpnAddrSpace, vpnAddrSpace))
 	for _, nat := range plan.nats {
 		if nat.snatIP != "" {
-			b.WriteString(fmt.Sprintf("add rule ip vpn nat_post oifname %q ip saddr %s ip protocol icmp counter snat to %s\n", nat.iface, vpnAddrSpace, nat.snatIP))
+			if nat.mark != 0 {
+				b.WriteString(fmt.Sprintf("add rule ip vpn nat_post meta mark 0x%x oifname %q ip saddr %s ip protocol icmp counter snat to %s\n", nat.mark, nat.iface, vpnAddrSpace, nat.snatIP))
+			} else {
+				b.WriteString(fmt.Sprintf("add rule ip vpn nat_post oifname %q ip saddr %s ip protocol icmp counter snat to %s\n", nat.iface, vpnAddrSpace, nat.snatIP))
+			}
 		} else {
 			b.WriteString(fmt.Sprintf("add rule ip vpn nat_post oifname %q ip saddr %s ip protocol icmp counter masquerade\n", nat.iface, vpnAddrSpace))
 		}
