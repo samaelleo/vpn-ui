@@ -1,0 +1,100 @@
+{{define "settings/panel/outboundHealth"}}
+<a-collapse default-active-key="1">
+    <a-collapse-panel key="1" header="Health Check Configuration">
+        <a-alert
+            v-if="allSetting.outboundHealthEnable && !allSetting.tgBotEnable"
+            type="warning"
+            show-icon
+            message="Telegram Bot is disabled. Enable it in the Telegram section to receive outbound alerts."
+            style="margin-bottom: 14px;"
+        ></a-alert>
+        <a-setting-list-item paddings="small">
+            <template #title>Enable Outbound Health Check</template>
+            <template #description>Periodically run Real Delay tests on enabled outbounds and send Telegram alerts when an outbound goes down.</template>
+            <template #control>
+                <a-switch v-model="allSetting.outboundHealthEnable"></a-switch>
+            </template>
+        </a-setting-list-item>
+        <a-setting-list-item paddings="small">
+            <template #title>Check Interval (minutes)</template>
+            <template #description>How often to run the Real Delay sweep (1 to 1440 minutes). Changes take effect on the next tick without restarting.</template>
+            <template #control>
+                <a-input-number :min="1" :max="1440" :precision="0" v-model="allSetting.outboundHealthInterval" :style="{ width: '100%' }"></a-input-number>
+            </template>
+        </a-setting-list-item>
+        <a-setting-list-item paddings="small">
+            <template #title>Failure Threshold</template>
+            <template #description>Number of consecutive Real Delay failures before sending a down alert (1 to 10).</template>
+            <template #control>
+                <a-input-number :min="1" :max="10" :precision="0" v-model="allSetting.outboundHealthFailThreshold" :style="{ width: '100%' }"></a-input-number>
+            </template>
+        </a-setting-list-item>
+        <a-setting-list-item paddings="small">
+            <template #title>Notify on Recovery</template>
+            <template #description>Send a Telegram message when a previously alerted down outbound passes Real Delay again.</template>
+            <template #control>
+                <a-switch v-model="allSetting.outboundHealthNotifyRecovery"></a-switch>
+            </template>
+        </a-setting-list-item>
+        <a-setting-list-item paddings="small">
+            <template #title>Repeat Alert Cooldown (minutes)</template>
+            <template #description>Wait time before repeating a down alert while an outbound stays offline (0 = alert only once until recovery).</template>
+            <template #control>
+                <a-input-number :min="0" :max="10080" :precision="0" v-model="allSetting.outboundHealthCooldown" :style="{ width: '100%' }"></a-input-number>
+            </template>
+        </a-setting-list-item>
+        <a-setting-list-item paddings="small">
+            <template #title>Custom Test URL</template>
+            <template #description>Optional URL used for health check Real Delay tests. Leave empty to use the panel default (generate_204).</template>
+            <template #control>
+                <a-input type="text" placeholder="https://www.google.com/generate_204" v-model.trim="allSetting.outboundHealthTestUrl"></a-input>
+            </template>
+        </a-setting-list-item>
+        <a-setting-list-item paddings="small">
+            <template #title>Excluded Outbound Tags</template>
+            <template #description>Comma-separated outbound tags to skip (direct, blocked, blackhole, dns, and disabled outbounds are always skipped).</template>
+            <template #control>
+                <a-input type="text" placeholder="e.g. backup-node, test-ob" v-model.trim="allSetting.outboundHealthExcludeTags"></a-input>
+            </template>
+        </a-setting-list-item>
+    </a-collapse-panel>
+
+    <a-collapse-panel key="2" header="Live Health Status">
+        <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+            <a-space>
+                <a-button type="primary" icon="thunderbolt" :loading="outboundHealthRunning || (outboundHealthStatus && outboundHealthStatus.running)" @click="runOutboundHealthNow()">
+                    Run Health Check Now
+                </a-button>
+                <a-button icon="sync" @click="loadOutboundHealthStatus()">
+                    Refresh
+                </a-button>
+            </a-space>
+            <span style="font-size:12px; opacity:0.75;">
+                Last checked: [[ outboundHealthStatus && outboundHealthStatus.lastRunAt ? IntlUtil.formatDate(outboundHealthStatus.lastRunAt) : 'Never' ]]
+            </span>
+        </div>
+        <a-table
+            size="small"
+            bordered
+            :pagination="false"
+            :row-key="r => r.tag"
+            :data-source="(outboundHealthStatus && outboundHealthStatus.records) ? outboundHealthStatus.records : []"
+            :columns="outboundHealthColumns"
+            :scroll="{ x: 640 }"
+        >
+            <template slot="status" slot-scope="text, record">
+                <a-tag v-if="record.status === 'ok'" color="green">OK</a-tag>
+                <a-tag v-else-if="record.status === 'degraded'" color="orange">Degraded</a-tag>
+                <a-tag v-else color="red">Down</a-tag>
+            </template>
+            <template slot="delay" slot-scope="text, record">
+                <span v-if="record.status === 'ok' && record.delayMs > 0">[[ record.delayMs ]] ms</span>
+                <span v-else>-</span>
+            </template>
+            <template slot="lastChecked" slot-scope="text, record">
+                <span>[[ record.lastCheckedAt ? IntlUtil.formatDate(record.lastCheckedAt) : '-' ]]</span>
+            </template>
+        </a-table>
+    </a-collapse-panel>
+</a-collapse>
+{{end}}

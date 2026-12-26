@@ -86,7 +86,14 @@ var defaultValueMap = map[string]string{
 	"nord":                        "",
 	"externalTrafficInformEnable": "false",
 	"externalTrafficInformURI":    "",
-	"xrayOutboundTestUrl":         "https://www.google.com/generate_204",
+	"xrayOutboundTestUrl":          "https://www.google.com/generate_204",
+	"outboundHealthEnable":         "false",
+	"outboundHealthInterval":       "10",
+	"outboundHealthFailThreshold":  "2",
+	"outboundHealthNotifyRecovery": "true",
+	"outboundHealthCooldown":       "60",
+	"outboundHealthTestUrl":        "",
+	"outboundHealthExcludeTags":    "",
 	"panelUpdateProxyOutbound":    "",
 	"geofileAutoUpdate":           "true",
 	// Serve the pre-redesign inbound dialog instead of the rail one. Panel-wide,
@@ -408,6 +415,34 @@ func (s *SettingService) GetTgCpu() (int, error) {
 
 func (s *SettingService) GetTgLang() (string, error) {
 	return s.getString("tgLang")
+}
+
+func (s *SettingService) GetOutboundHealthEnable() (bool, error) {
+	return s.getBool("outboundHealthEnable")
+}
+
+func (s *SettingService) GetOutboundHealthInterval() (int, error) {
+	return s.getInt("outboundHealthInterval")
+}
+
+func (s *SettingService) GetOutboundHealthFailThreshold() (int, error) {
+	return s.getInt("outboundHealthFailThreshold")
+}
+
+func (s *SettingService) GetOutboundHealthNotifyRecovery() (bool, error) {
+	return s.getBool("outboundHealthNotifyRecovery")
+}
+
+func (s *SettingService) GetOutboundHealthCooldown() (int, error) {
+	return s.getInt("outboundHealthCooldown")
+}
+
+func (s *SettingService) GetOutboundHealthTestUrl() (string, error) {
+	return s.getString("outboundHealthTestUrl")
+}
+
+func (s *SettingService) GetOutboundHealthExcludeTags() (string, error) {
+	return s.getString("outboundHealthExcludeTags")
 }
 
 func (s *SettingService) GetTwoFactorEnable() (bool, error) {

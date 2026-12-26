@@ -24,6 +24,13 @@ class AllSetting {
         this.tgBotLoginNotify = true;
         this.tgCpu = 80;
         this.tgLang = "en-US";
+        this.outboundHealthEnable = false;
+        this.outboundHealthInterval = 10;
+        this.outboundHealthFailThreshold = 2;
+        this.outboundHealthNotifyRecovery = true;
+        this.outboundHealthCooldown = 60;
+        this.outboundHealthTestUrl = "";
+        this.outboundHealthExcludeTags = "";
         this.twoFactorEnable = false;
         this.twoFactorToken = "";
         this.xrayTemplateConfig = "";

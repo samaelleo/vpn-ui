@@ -26,8 +26,9 @@ type SettingController struct {
 	settingService service.SettingService
 	userService    service.UserService
 	panelService   service.PanelService
-	systemdService service.SystemdService
-	sslService     service.SSLService
+	systemdService  service.SystemdService
+	sslService      service.SSLService
+	outboundService service.OutboundService
 }
 
 // NewSettingController creates a new SettingController and initializes its routes.
@@ -106,6 +107,23 @@ func (a *SettingController) initRouter(g *gin.RouterGroup) {
 	g.POST("/ssl/sync", requireSuperAdmin(), a.sslSync)
 	g.POST("/ssl/auto-renew", requireSuperAdmin(), a.sslAutoRenew)
 	g.POST("/ssl/nickname", requireSuperAdmin(), a.sslNickname)
+
+	// Outbound Health Check monitor status and manual trigger.
+	g.GET("/outboundHealth/status", a.outboundHealthStatus)
+	g.POST("/outboundHealth/run", a.outboundHealthRun)
+}
+
+func (a *SettingController) outboundHealthStatus(c *gin.Context) {
+	jsonObj(c, a.outboundService.GetOutboundHealthSnapshot(), nil)
+}
+
+func (a *SettingController) outboundHealthRun(c *gin.Context) {
+	snap, err := a.outboundService.RunOutboundHealthCheck(true)
+	if err != nil {
+		jsonMsg(c, "Outbound health check failed", err)
+		return
+	}
+	jsonObj(c, snap, nil)
 }
 
 // serviceStatus returns the current systemd unit state for the panel.

@@ -150,6 +150,20 @@
                         <span class="bo-secnav-label">{{ i18n "pages.settings.sslSettings" }}</span>
                       </button>
                     </div>
+                    <div>
+                      <button type="button" class="bo-secnav-sec" :class="{ 'is-open': sectionKey === '8' }"
+                        :aria-current="sectionKey === '8'"
+                        @click="selectSection('8')">
+                        <a-icon type="heart"></a-icon>
+                        <span class="bo-secnav-label">Outbound Health</span>
+                        <a-icon type="right" class="bo-secnav-chev"></a-icon>
+                      </button>
+                      <div class="bo-secnav-subs" v-if="sectionKey === '8'">
+                        <button type="button" class="bo-secnav-sub" v-for="s in sectionSubList" :key="s.i"
+                          :class="{ 'is-active': sectionSub === String(s.i) }"
+                          @click="gotoSectionSub(s.i)" v-text="s.label"></button>
+                      </div>
+                    </div>
                   </nav>
                   <div class="bo-secpanes">
                     <div v-if="sectionMounted['1']" v-show="sectionKey === '1'" data-section="1" :style="{ paddingTop: '20px' }">
@@ -172,6 +186,9 @@
                     </div>
                     <div v-if="sectionMounted['7']" v-show="sectionKey === '7'" data-section="7" :style="{ paddingTop: '20px' }">
                       {{ template "settings/panel/ssl" . }}
+                    </div>
+                    <div v-if="sectionMounted['8']" v-show="sectionKey === '8'" data-section="8" :style="{ paddingTop: '20px' }">
+                      {{ template "settings/panel/outboundHealth" . }}
                     </div>
                   </div>
                 </div>
@@ -221,6 +238,17 @@
       serviceLogLoading: false,
       serviceLogAuto: false,
       serviceLogTimer: null,
+      outboundHealthStatus: { running: false, lastRunAt: 0, nextRunAt: 0, records: [] },
+      outboundHealthRunning: false,
+      outboundHealthColumns: [
+        { title: 'Tag', dataIndex: 'tag', width: 150, ellipsis: true },
+        { title: 'Protocol', dataIndex: 'protocol', width: 95, align: 'center' },
+        { title: 'Status', key: 'status', width: 95, align: 'center', scopedSlots: { customRender: 'status' } },
+        { title: 'Delay', key: 'delay', width: 85, align: 'center', scopedSlots: { customRender: 'delay' } },
+        { title: 'Fails', dataIndex: 'consecutiveFails', width: 65, align: 'center' },
+        { title: 'Last Checked', key: 'lastChecked', width: 145, align: 'center', scopedSlots: { customRender: 'lastChecked' } },
+        { title: 'Last Error', dataIndex: 'lastError', ellipsis: true },
+      ],
       // The SSL certificate manager's whole client state. One object so the
       // panel's dozen fields do not spread across the page's data block, and so
       // a reset is one assignment.
@@ -487,6 +515,31 @@
         this.ssl.loading = false;
         if (!msg || !msg.success || !msg.obj) return;
         this.ssl.status = msg.obj;
+      },
+      async changePage(key) {
+        if (key === '8') {
+          await this.loadOutboundHealthStatus();
+        }
+      },
+      async loadOutboundHealthStatus() {
+        const msg = await HttpUtil.get('/panel/setting/outboundHealth/status');
+        if (msg && msg.success && msg.obj) {
+          this.outboundHealthStatus = msg.obj;
+        }
+      },
+      async runOutboundHealthNow() {
+        this.outboundHealthRunning = true;
+        try {
+          const msg = await HttpUtil.post('/panel/setting/outboundHealth/run');
+          if (msg && msg.success && msg.obj) {
+            this.outboundHealthStatus = msg.obj;
+            Vue.prototype.$message.success('Outbound health check completed');
+          } else {
+            Vue.prototype.$message.error((msg && msg.msg) || 'Outbound health check failed');
+          }
+        } finally {
+          this.outboundHealthRunning = false;
+        }
       },
       // --- The row model ------------------------------------------------------
       // One row per certificate this panel manages.

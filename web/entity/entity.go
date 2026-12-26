@@ -49,6 +49,15 @@ type AllSetting struct {
 	TgCpu            int    `json:"tgCpu" form:"tgCpu"`                       // CPU usage threshold for alerts
 	TgLang           string `json:"tgLang" form:"tgLang"`                     // Telegram bot language
 
+	// Outbound Health Check monitor settings
+	OutboundHealthEnable         bool   `json:"outboundHealthEnable" form:"outboundHealthEnable"`
+	OutboundHealthInterval       int    `json:"outboundHealthInterval" form:"outboundHealthInterval"`
+	OutboundHealthFailThreshold  int    `json:"outboundHealthFailThreshold" form:"outboundHealthFailThreshold"`
+	OutboundHealthNotifyRecovery bool   `json:"outboundHealthNotifyRecovery" form:"outboundHealthNotifyRecovery"`
+	OutboundHealthCooldown       int    `json:"outboundHealthCooldown" form:"outboundHealthCooldown"`
+	OutboundHealthTestUrl        string `json:"outboundHealthTestUrl" form:"outboundHealthTestUrl"`
+	OutboundHealthExcludeTags    string `json:"outboundHealthExcludeTags" form:"outboundHealthExcludeTags"`
+
 	// Security settings
 	TimeLocation    string `json:"timeLocation" form:"timeLocation"`       // Time zone location
 	TwoFactorEnable bool   `json:"twoFactorEnable" form:"twoFactorEnable"` // Enable two-factor authentication
@@ -189,6 +198,18 @@ func (s *AllSetting) CheckValid() error {
 	_, err := time.LoadLocation(s.TimeLocation)
 	if err != nil {
 		return common.NewError("time location not exist:", s.TimeLocation)
+	}
+
+	if s.OutboundHealthEnable {
+		if s.OutboundHealthInterval < 1 || s.OutboundHealthInterval > 1440 {
+			return common.NewError("outbound health check interval must be between 1 and 1440 minutes")
+		}
+		if s.OutboundHealthFailThreshold < 1 || s.OutboundHealthFailThreshold > 10 {
+			return common.NewError("outbound health check fail threshold must be between 1 and 10")
+		}
+		if s.OutboundHealthCooldown < 0 || s.OutboundHealthCooldown > 10080 {
+			return common.NewError("outbound health check cooldown must be between 0 and 10080 minutes")
+		}
 	}
 
 	return nil

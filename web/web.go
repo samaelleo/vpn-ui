@@ -493,6 +493,11 @@ func (s *Server) startTask() {
 	geofileJob := job.NewUpdateGeofileJob()
 	s.cron.AddJob(job.GeofileUpdateSchedule, geofileJob)
 
+	// Scheduled Real Delay health check across outbounds with Telegram alerts.
+	// Ticks every minute and gates internally on outboundHealthEnable / interval
+	// so Panel Settings edits take effect immediately without a restart.
+	s.cron.AddJob(job.OutboundHealthSchedule, job.NewOutboundHealthJob())
+
 	go func() {
 		// Same reasoning as the SSL startup run above: cron's first "@every" tick is a
 		// whole interval away, and the context binding keeps a SIGHUP restart from
