@@ -1382,17 +1382,11 @@
         this.testingAllOutbounds = true;
         let passed = 0;
         let failed = 0;
-        let cursor = 0;
-        const workerCount = Math.min(4, indices.length);
-        const workers = Array.from({ length: workerCount }, async () => {
-          while (cursor < indices.length) {
-            const idx = indices[cursor++];
+        try {
+          for (const idx of indices) {
             const ok = await this.testOutbound(idx, true);
             if (ok) passed++; else failed++;
           }
-        });
-        try {
-          await Promise.all(workers);
           Vue.prototype.$message.info(`Real Delay Test finished: ${passed} passed, ${failed} failed`);
         } finally {
           this.testingAllOutbounds = false;
