@@ -9,6 +9,8 @@ class AllSetting {
         this.webBasePath = "/";
         this.sessionMaxAge = 360;
         this.panelUpdateProxyOutbound = "";
+        this.panelUpdateProxyDomainEnable = false;
+        this.panelUpdateProxyDomain = "";
         this.pageSize = 25;
         this.expireDiff = 0;
         this.trafficDiff = 0;

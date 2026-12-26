@@ -890,11 +890,103 @@ func resolveOutboundForTag(templateJSON, tag string, sshTunnels []SshOutboundCon
 	return "", "", false
 }
 
-// NewUpdateHTTPClient returns an HTTP client routed through the configured
-// panelUpdateProxyOutbound (when set) via an isolated temporary Xray SOCKS5 instance,
-// plus a cleanup callback that must always be invoked when the transfer finishes.
+// normalizeUpdateProxyDomain trims whitespace/trailing slashes and prepends
+// https:// when no http/https scheme is provided. Returns "" if empty or invalid.
+func normalizeUpdateProxyDomain(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
+	}
+	lower := strings.ToLower(raw)
+	if !strings.Contains(lower, "://") {
+		raw = "https://" + raw
+	}
+	raw = strings.TrimRight(raw, "/")
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
+		return ""
+	}
+	return raw
+}
+
+func isGitHubUpdateHost(host string) bool {
+	h := strings.ToLower(strings.TrimSpace(host))
+	switch h {
+	case "github.com", "api.github.com", "codeload.github.com",
+		"raw.githubusercontent.com", "objects.githubusercontent.com",
+		"release-assets.githubusercontent.com":
+		return true
+	}
+	return strings.HasSuffix(h, ".githubusercontent.com")
+}
+
+// rewriteURLWithProxyDomain prefixes GitHub URLs with proxyBase (e.g.
+// https://gh.example.com/https://github.com/...). Skips non-GitHub hosts and
+// URLs already targeting proxyBase to avoid double-wrapping on redirects.
+func rewriteURLWithProxyDomain(orig *url.URL, proxyBase string) (*url.URL, bool) {
+	if orig == nil || proxyBase == "" {
+		return orig, false
+	}
+	baseURL, err := url.Parse(proxyBase)
+	if err != nil || baseURL.Hostname() == "" {
+		return orig, false
+	}
+	if strings.EqualFold(orig.Hostname(), baseURL.Hostname()) {
+		return orig, false
+	}
+	if !isGitHubUpdateHost(orig.Hostname()) {
+		return orig, false
+	}
+	rewritten, err := url.Parse(strings.TrimRight(proxyBase, "/") + "/" + orig.String())
+	if err != nil {
+		return orig, false
+	}
+	return rewritten, true
+}
+
+type githubProxyDomainTransport struct {
+	base      http.RoundTripper
+	proxyBase string
+}
+
+func (t *githubProxyDomainTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if rewritten, ok := rewriteURLWithProxyDomain(req.URL, t.proxyBase); ok {
+		clone := req.Clone(req.Context())
+		clone.URL = rewritten
+		clone.Host = ""
+		return t.base.RoundTrip(clone)
+	}
+	return t.base.RoundTrip(req)
+}
+
+// NewUpdateHTTPClient returns an HTTP client configured for panel update and
+// geofile downloads. When panelUpdateProxyDomainEnable is active with a valid
+// domain, GitHub URLs are rewritten through that proxy domain. Otherwise it
+// routes through panelUpdateProxyOutbound (when set) via an isolated temporary
+// Xray SOCKS5 instance. Always invoke the returned cleanup callback.
 func (s *OutboundService) NewUpdateHTTPClient(timeout time.Duration) (*http.Client, func(), error) {
-	tag, _ := (&SettingService{}).GetPanelUpdateProxyOutbound()
+	var settingSvc SettingService
+	if useDomain, _ := settingSvc.GetPanelUpdateProxyDomainEnable(); useDomain {
+		rawDomain, _ := settingSvc.GetPanelUpdateProxyDomain()
+		proxyBase := normalizeUpdateProxyDomain(rawDomain)
+		if proxyBase == "" {
+			return nil, func() {}, fmt.Errorf("update proxy domain is enabled but invalid or empty: %q", rawDomain)
+		}
+		baseTransport := &http.Transport{
+			Proxy:                 http.ProxyFromEnvironment,
+			DialContext:           (&net.Dialer{Timeout: 15 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+			TLSHandshakeTimeout:   20 * time.Second,
+			ResponseHeaderTimeout: 45 * time.Second,
+		}
+		return &http.Client{
+			Timeout: timeout,
+			Transport: &githubProxyDomainTransport{
+				base:      baseTransport,
+				proxyBase: proxyBase,
+			},
+		}, func() {}, nil
+	}
+	tag, _ := settingSvc.GetPanelUpdateProxyOutbound()
 	return s.newHTTPClientForOutboundTag(tag, timeout)
 }
 

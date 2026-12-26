@@ -76,6 +76,20 @@
             </template>
         </a-setting-list-item>
         <a-setting-list-item paddings="small">
+            <template #title>Use Update Proxy Domain</template>
+            <template #description>Route GitHub panel updates and geofile downloads through a custom Cloudflare Worker or GitHub mirror domain instead of an Xray outbound.</template>
+            <template #control>
+                <a-switch v-model="allSetting.panelUpdateProxyDomainEnable"></a-switch>
+            </template>
+        </a-setting-list-item>
+        <a-setting-list-item paddings="small" v-if="allSetting.panelUpdateProxyDomainEnable">
+            <template #title>Update Proxy Domain</template>
+            <template #description>Domain or base URL prefix used to proxy GitHub downloads (e.g. https://gh.example.com).</template>
+            <template #control>
+                <a-input type="text" placeholder="https://gh.example.com" v-model.trim="allSetting.panelUpdateProxyDomain"></a-input>
+            </template>
+        </a-setting-list-item>
+        <a-setting-list-item paddings="small" v-if="!allSetting.panelUpdateProxyDomainEnable">
             <template #title>{{ i18n "pages.settings.panelUpdateProxyOutbound" }}</template>
             <template #description>{{ i18n "pages.settings.panelUpdateProxyOutboundDesc" }}</template>
             <template #control>

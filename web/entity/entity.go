@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"math"
 	"net"
+	"net/url"
 	"strings"
 	"time"
 
@@ -28,7 +29,9 @@ type AllSetting struct {
 	WebKeyFile    string `json:"webKeyFile" form:"webKeyFile"`       // Path to SSL private key file for web server
 	WebBasePath              string `json:"webBasePath" form:"webBasePath"`                           // Base path for web panel URLs
 	SessionMaxAge            int    `json:"sessionMaxAge" form:"sessionMaxAge"`                       // Session maximum age in minutes
-	PanelUpdateProxyOutbound string `json:"panelUpdateProxyOutbound" form:"panelUpdateProxyOutbound"` // Optional Xray outbound tag for proxying panel update & geofile downloads
+	PanelUpdateProxyOutbound     string `json:"panelUpdateProxyOutbound" form:"panelUpdateProxyOutbound"`         // Optional Xray outbound tag for proxying panel update & geofile downloads
+	PanelUpdateProxyDomainEnable bool   `json:"panelUpdateProxyDomainEnable" form:"panelUpdateProxyDomainEnable"` // Route update & geofile downloads through a custom proxy domain instead of an outbound
+	PanelUpdateProxyDomain       string `json:"panelUpdateProxyDomain" form:"panelUpdateProxyDomain"`             // Proxy domain / base URL prefix (e.g. https://gh.example.com)
 
 	// UI settings
 	PageSize    int    `json:"pageSize" form:"pageSize"`       // Number of items per page in lists
@@ -209,6 +212,21 @@ func (s *AllSetting) CheckValid() error {
 		}
 		if s.OutboundHealthCooldown < 0 || s.OutboundHealthCooldown > 10080 {
 			return common.NewError("outbound health check cooldown must be between 0 and 10080 minutes")
+		}
+	}
+
+	if s.PanelUpdateProxyDomainEnable {
+		raw := strings.TrimSpace(s.PanelUpdateProxyDomain)
+		if raw == "" {
+			return common.NewError("update proxy domain is required when proxy domain mode is enabled")
+		}
+		candidate := raw
+		if !strings.Contains(candidate, "://") {
+			candidate = "https://" + candidate
+		}
+		u, err := url.Parse(candidate)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
+			return common.NewError("update proxy domain is not valid:", s.PanelUpdateProxyDomain)
 		}
 	}
 

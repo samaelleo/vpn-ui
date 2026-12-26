@@ -94,7 +94,9 @@ var defaultValueMap = map[string]string{
 	"outboundHealthCooldown":       "60",
 	"outboundHealthTestUrl":        "",
 	"outboundHealthExcludeTags":    "",
-	"panelUpdateProxyOutbound":    "",
+	"panelUpdateProxyOutbound":     "",
+	"panelUpdateProxyDomainEnable": "false",
+	"panelUpdateProxyDomain":       "",
 	"geofileAutoUpdate":           "true",
 	// Serve the pre-redesign inbound dialog instead of the rail one. Panel-wide,
 	// not per browser: operators asked for it back for their whole team, and a
@@ -339,6 +341,18 @@ func (s *SettingService) GetPanelUpdateProxyOutbound() (string, error) {
 		return "", err
 	}
 	return strings.TrimSpace(tag), nil
+}
+
+func (s *SettingService) GetPanelUpdateProxyDomainEnable() (bool, error) {
+	return s.getBool("panelUpdateProxyDomainEnable")
+}
+
+func (s *SettingService) GetPanelUpdateProxyDomain() (string, error) {
+	raw, err := s.getString("panelUpdateProxyDomain")
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(raw), nil
 }
 
 func (s *SettingService) GetListen() (string, error) {
