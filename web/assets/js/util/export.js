@@ -53,7 +53,7 @@ const AccountExport = {
         const vpnUserPass = (proto === Protocols.L2TP || proto === Protocols.PPTP
           || proto === Protocols.OPENVPN || proto === Protocols.OPENCONNECT
           || proto === Protocols.SSTP || proto === Protocols.IKEV2
-          || proto === Protocols.SSH);
+          || proto === Protocols.SSH || proto === Protocols.HTTPSPROXY);
         const isWgc = (proto === Protocols.WGC);
         const isAwg = (proto === Protocols.AWG);
         const isGre = (proto === Protocols.GRE);
@@ -309,7 +309,7 @@ const AccountExport = {
     return p === Protocols.L2TP || p === Protocols.PPTP || p === Protocols.OPENVPN
       || p === Protocols.OPENCONNECT || p === Protocols.SSTP || p === Protocols.IKEV2
       || p === Protocols.WGC || p === Protocols.AWG || p === Protocols.GRE
-      || p === Protocols.MTPROTO || p === Protocols.SSH || p === Protocols.SMARTDNS;
+      || p === Protocols.MTPROTO || p === Protocols.SSH || p === Protocols.HTTPSPROXY || p === Protocols.SMARTDNS;
   },
 
   // _protocolLabel is the human display name shown in the TXT/PDF. The VPN protocols
@@ -344,6 +344,7 @@ const AccountExport = {
         return s.allowRaw ? 'GRE/IPsec (raw allowed)' : 'GRE/IPsec';
       }
       case Protocols.SSH: return 'SSH';
+      case Protocols.HTTPSPROXY: return 'HTTPS Proxy';
       case Protocols.SMARTDNS: return 'Smart DNS';
       case Protocols.MTPROTO: return 'MTProto'; // mode appended per-card in buildCards
       // Xray-native, so _isVpnProto is false and _network still appends the

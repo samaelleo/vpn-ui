@@ -3,6 +3,7 @@ package sub
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"strings"
 
 	"github.com/mhsanaei/3x-ui/v2/database/model"
@@ -23,6 +24,7 @@ type VpnCredentialCard struct {
 	Psk      string `json:"psk,omitempty"`
 	Secret   string `json:"secret,omitempty"`
 	TgUrl    string `json:"tgUrl,omitempty"`
+	ProxyUrl string `json:"proxyUrl,omitempty"`
 	Hint     string `json:"hint,omitempty"`
 }
 
@@ -204,6 +206,16 @@ func buildVpnCredentialCards(inbound *model.Inbound, c *model.Client, fallbackHo
 			displayPort = ep.port
 		}
 
+		proxyUrl := ""
+		if inbound.Protocol == model.HTTPSPROXY && username != "" && password != "" && ep.port > 0 {
+			u := &url.URL{
+				Scheme: "https",
+				User:   url.UserPassword(username, password),
+				Host:   fmt.Sprintf("%s:%d", ep.host, ep.port),
+			}
+			proxyUrl = u.String()
+		}
+
 		cards = append(cards, VpnCredentialCard{
 			Protocol: string(inbound.Protocol),
 			Label:    label,
@@ -215,6 +227,7 @@ func buildVpnCredentialCards(inbound *model.Inbound, c *model.Client, fallbackHo
 			Psk:      psk,
 			Secret:   secret,
 			TgUrl:    tgUrl,
+			ProxyUrl: proxyUrl,
 			Hint:     hint,
 		})
 	}

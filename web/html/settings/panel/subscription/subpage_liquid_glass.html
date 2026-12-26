@@ -1028,6 +1028,11 @@
             <span class="lg-vpn-val">[[ card.secret ]]</span>
             <a-icon type="copy" style="color: var(--lg-text-3);"></a-icon>
           </div>
+          <div v-if="card.proxyUrl" class="lg-vpn-row" @click="copy(card.proxyUrl)">
+            <span class="lg-vpn-key">Proxy Link</span>
+            <span class="lg-vpn-val" style="word-break:break-all;">[[ card.proxyUrl ]]</span>
+            <a-icon type="copy" style="color: var(--lg-text-3);"></a-icon>
+          </div>
           <div v-if="card.hint" style="font-size:11.5px; color: var(--lg-text-3);">
             <a-icon type="info-circle"></a-icon> [[ card.hint ]]
           </div>

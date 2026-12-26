@@ -647,6 +647,11 @@
             <span class="au-vpn-val">[[ card.secret ]]</span>
             <a-icon type="copy" style="color: var(--text-3);"></a-icon>
           </div>
+          <div v-if="card.proxyUrl" class="au-vpn-row" @click="copy(card.proxyUrl)">
+            <span class="au-vpn-key">Proxy Link</span>
+            <span class="au-vpn-val" style="word-break:break-all;">[[ card.proxyUrl ]]</span>
+            <a-icon type="copy" style="color: var(--text-3);"></a-icon>
+          </div>
           <div v-if="card.hint" style="font-size:11.5px; color: var(--text-3);">
             <a-icon type="info-circle"></a-icon> [[ card.hint ]]
           </div>

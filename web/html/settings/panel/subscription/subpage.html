@@ -354,6 +354,12 @@
                                         <a-button size="small" icon="copy" @click="copy(card.secret)"></a-button>
                                     </div>
                                 </a-descriptions-item>
+                                <a-descriptions-item v-if="card.proxyUrl" label="Proxy Link">
+                                    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                                        <span style="font-family:var(--font-mono); direction:ltr; word-break:break-all;">[[ card.proxyUrl ]]</span>
+                                        <a-button size="small" icon="copy" @click="copy(card.proxyUrl)"></a-button>
+                                    </div>
+                                </a-descriptions-item>
                             </a-descriptions>
                             <div v-if="card.hint" style="margin-top:8px; font-size:12px; opacity:0.78;">
                                 <a-icon type="info-circle"></a-icon> [[ card.hint ]]
