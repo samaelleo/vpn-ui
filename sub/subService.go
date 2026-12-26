@@ -41,8 +41,9 @@ type SubService struct {
 	scope          *subScope
 	inboundService service.InboundService
 	settingService service.SettingService
-	sshService     service.SshService
-	wgcService     service.WgcService
+	sshService        service.SshService
+	httpsProxyService service.HttpsProxyService
+	wgcService        service.WgcService
 	awgService     service.AwgService
 	greService     service.GreService
 	openvpnService service.OpenVpnService
@@ -274,6 +275,10 @@ func (s *SubService) getLink(inbound *model.Inbound, email string) string {
 		// Same split: ssh:// here is the Shadowrocket/base64 form (service.sshShareLink),
 		// which subscription importers do not read either.
 		return joinLinks(s.genSshLink(inbound, email), s.genConnectionCard(inbound, email))
+	case "httpsproxy":
+		// Emit the real, standard HTTPS proxy URI (https://user:pass@host:port#label)
+		// so proxy importers reading the raw subscription endpoint receive it directly.
+		return s.genHttpsProxyLink(inbound, email)
 	case "wg-c", "awg":
 		// A real, importable link rather than a card: Xray/sing-box clients speak
 		// WireGuard, so these accounts get a working entry. The full-fidelity .conf
@@ -414,6 +419,26 @@ func (s *SubService) genSshLink(inbound *model.Inbound, email string) string {
 		return ""
 	}
 	cfgs, err := s.sshService.RenderClientConfigs(inbound, email, s.address)
+	if err != nil {
+		return ""
+	}
+	links := make([]string, 0, len(cfgs))
+	for _, cfg := range cfgs {
+		if cfg.Link != "" {
+			links = append(links, cfg.Link)
+		}
+	}
+	return strings.Join(links, "\n")
+}
+
+// genHttpsProxyLink reuses HttpsProxyService.RenderClientConfigs so the raw
+// subscription endpoint emits the exact same https://user:pass@host:port#label
+// URI(s) as the panel and web subscription card (including externalProxy entries).
+func (s *SubService) genHttpsProxyLink(inbound *model.Inbound, email string) string {
+	if inbound.Protocol != model.HTTPSPROXY {
+		return ""
+	}
+	cfgs, err := s.httpsProxyService.RenderClientConfigs(inbound, email, s.address)
 	if err != nil {
 		return ""
 	}
