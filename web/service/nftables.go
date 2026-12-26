@@ -3,6 +3,7 @@ package service
 import (
 	"encoding/json"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -359,6 +360,48 @@ var (
 	}
 )
 
+// writePanelTproxyBypassRules exempts TCP traffic from VPN clients to this
+// host's own IPv4 addresses on ports 80, 443, and the configured panel port so
+// requests to the panel (directly or behind a local/Docker reverse proxy) skip
+// Xray TPROXY hairpinning.
+func writePanelTproxyBypassRules(b *strings.Builder) {
+	var settingSvc SettingService
+	panelPort, _ := settingSvc.GetPort()
+	ports := []int{80, 443}
+	if panelPort > 0 && panelPort != 80 && panelPort != 443 {
+		ports = append(ports, panelPort)
+	}
+	portStrs := make([]string, len(ports))
+	for i, p := range ports {
+		portStrs[i] = fmt.Sprintf("%d", p)
+	}
+	portSet := strings.Join(portStrs, ", ")
+
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return
+	}
+	vpnSpace := net.IPNet{IP: net.IPv4(10, 0, 0, 0), Mask: net.CIDRMask(12, 32)}
+	dockerSpace := net.IPNet{IP: net.IPv4(172, 16, 0, 0), Mask: net.CIDRMask(12, 32)}
+	seen := map[string]bool{}
+	for _, a := range addrs {
+		ipNet, ok := a.(*net.IPNet)
+		if !ok {
+			continue
+		}
+		ip4 := ipNet.IP.To4()
+		if ip4 == nil || ip4.IsLoopback() || vpnSpace.Contains(ip4) || dockerSpace.Contains(ip4) {
+			continue
+		}
+		s := ip4.String()
+		if seen[s] {
+			continue
+		}
+		seen[s] = true
+		b.WriteString(fmt.Sprintf("add rule ip vpn prerouting ip saddr 10.0.0.0/12 ip daddr %s tcp dport { %s } return\n", s, portSet))
+	}
+}
+
 func hasVpnPolicyLocalRoute() bool {
 	routes, err := netlink.RouteListFiltered(netlink.FAMILY_V4, &netlink.Route{Table: vpnPolicyTable}, netlink.RT_FILTER_TABLE)
 	if err == nil {
@@ -656,6 +699,11 @@ func (s *NftService) applyNftRulesWithXray(xrayCfg *xray.Config) error {
 	for _, p := range acctProtocols {
 		b.WriteString(fmt.Sprintf("add rule ip vpn postrouting jump %s\n", p+"_acct_out"))
 	}
+
+	// Let VPN clients reach this host's web reverse proxy (80/443) and panel
+	// port directly instead of looping through Xray TPROXY (which breaks
+	// hairpinning into Dockerized proxies like Nginx Proxy Manager).
+	writePanelTproxyBypassRules(&b)
 
 	// --- Cross-inbound pass (mutual opt-in) --------------------------------
 	// Gather every enabled VPN inbound's client subnet(s) plus its Client-to-
