@@ -332,7 +332,84 @@ func buildLiveIcmpPlan(nets []vpnNet, cfg *xray.Config) icmpPlan {
 			return icmpPlan{}
 		}
 	}
-	return buildVpnIcmpPlan(nets, cfg.RouterConfig, cfg.OutboundConfigs, tunnels, validIPs)
+	routerJSON := routerJSONWithIcmpRules(vpnMap, cfg.RouterConfig)
+	return buildVpnIcmpPlan(nets, routerJSON, cfg.OutboundConfigs, tunnels, validIPs)
+}
+
+// routerJSONWithIcmpRules builds the routing JSON for the ICMP planner from
+// the raw Xray template so panel-only `network: "icmp"` rules (which are
+// stripped before Xray-core sees the config) keep their exact priority order
+// relative to all other rules. If the template contains no ICMP-only rules or
+// cannot be parsed, fallback is returned untouched.
+func routerJSONWithIcmpRules(vpnMap map[string][]string, fallback []byte) []byte {
+	rawTpl, err := (&SettingService{}).GetXrayConfigTemplate()
+	if err != nil || strings.TrimSpace(rawTpl) == "" {
+		return fallback
+	}
+	unwrapped := UnwrapXrayTemplateConfig(rawTpl)
+	var tpl struct {
+		Routing   map[string]any   `json:"routing"`
+		Outbounds []map[string]any `json:"outbounds"`
+	}
+	if err := json.Unmarshal([]byte(unwrapped), &tpl); err != nil || tpl.Routing == nil {
+		return fallback
+	}
+	rawRules, ok := tpl.Routing["rules"].([]any)
+	if !ok {
+		return fallback
+	}
+	hasIcmp := false
+	for _, item := range rawRules {
+		if r, ok := item.(map[string]any); ok && isIcmpOnlyRoutingRule(r) {
+			hasIcmp = true
+			break
+		}
+	}
+	if !hasIcmp {
+		return fallback
+	}
+	disabledTags := make(map[string]bool)
+	for _, ob := range tpl.Outbounds {
+		if !isTemplateItemEnabled(ob) {
+			if tag, _ := ob["tag"].(string); tag != "" {
+				disabledTags[tag] = true
+			}
+		}
+	}
+	filtered := make([]any, 0, len(rawRules))
+	for _, item := range rawRules {
+		rule, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		if !isApiRoutingRule(rule) {
+			if !isTemplateItemEnabled(rule) {
+				continue
+			}
+			if obTag, _ := rule["outboundTag"].(string); obTag != "" && disabledTags[obTag] {
+				continue
+			}
+		}
+		if users := stringSliceField(rule["user"]); len(users) > 0 {
+			var ips []string
+			for _, u := range users {
+				ips = append(ips, vpnMap[u]...)
+			}
+			delete(rule, "user")
+			if len(ips) == 0 {
+				continue
+			}
+			existing := stringSliceField(rule["source"])
+			rule["source"] = append(existing, ips...)
+		}
+		filtered = append(filtered, rule)
+	}
+	tpl.Routing["rules"] = filtered
+	out, err := json.Marshal(tpl.Routing)
+	if err != nil {
+		return fallback
+	}
+	return out
 }
 
 // buildVpnIcmpPlan is the pure planner turning active VPN inbound subnets,
@@ -501,8 +578,11 @@ func isIcmpApplicableRule(rule map[string]any) bool {
 		hasNonEmptyPort(rule["sourcePort"]) {
 		return false
 	}
-	if netStr, ok := rule["network"].(string); ok && strings.TrimSpace(netStr) != "" {
-		return false
+	if netStr, ok := rule["network"].(string); ok {
+		ns := strings.ToLower(strings.TrimSpace(netStr))
+		if ns != "" && ns != "icmp" {
+			return false
+		}
 	}
 	return true
 }

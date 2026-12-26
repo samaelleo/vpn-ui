@@ -36,9 +36,16 @@
       </template>
       <a-input v-model.trim="ruleModal.rule.vlessRoute" placeholder="e.g. 53,443,1000-2000"></a-input>
     </a-form-item>
-    <a-form-item label='Network'>
+    <a-form-item>
+      <template slot="label">
+        <a-tooltip>
+          <template slot="title">
+            <span>TCP/UDP are routed by Xray. ICMP is applied via nftables for VPN tunnel inbounds only (stripped from Xray config).</span>
+          </template> Network <a-icon type="question-circle"></a-icon>
+        </a-tooltip>
+      </template>
       <a-select v-model="ruleModal.rule.network" :dropdown-class-name="themeSwitcher.currentTheme">
-        <a-select-option v-for="x in ['','TCP','UDP','TCP,UDP']" :value="x">[[ x ]]</a-select-option>
+        <a-select-option v-for="x in ['','TCP','UDP','TCP,UDP','ICMP']" :value="x">[[ x ]]</a-select-option>
       </a-select>
     </a-form-item>
     <a-form-item label='Protocol'>

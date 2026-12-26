@@ -106,6 +106,58 @@ func TestFilterDisabledXrayConfig_AllOutboundsDisabledFallback(t *testing.T) {
 	}
 }
 
+func TestIcmpOnlyRoutingRule_StripAndPlanPriority(t *testing.T) {
+	if !isIcmpApplicableRule(map[string]any{"network": "ICMP"}) {
+		t.Fatal("expected ICMP rule to be ICMP-applicable")
+	}
+	if !isIcmpApplicableRule(map[string]any{"network": " icmp "}) {
+		t.Fatal("expected trimmed lowercase icmp rule to be ICMP-applicable")
+	}
+	for _, non := range []string{"tcp", "UDP", "tcp,udp"} {
+		if isIcmpApplicableRule(map[string]any{"network": non}) {
+			t.Fatalf("expected %q rule NOT to be ICMP-applicable", non)
+		}
+	}
+
+	routerJSON := `{
+		"rules": [
+			{"type": "field", "network": "ICMP", "outboundTag": "direct"},
+			{"type": "field", "inboundTag": ["wg-1"], "outboundTag": "xray-proxy"}
+		]
+	}`
+	outboundsJSON := `[
+		{"tag": "direct", "protocol": "freedom"},
+		{"tag": "xray-proxy", "protocol": "vless"}
+	]`
+
+	// 1. Xray config must strip the ICMP-only rule.
+	cfg := &xray.Config{
+		OutboundConfigs: json_util.RawMessage(outboundsJSON),
+		RouterConfig:    json_util.RawMessage(routerJSON),
+	}
+	filterDisabledXrayConfig(cfg, nil)
+	var router map[string]any
+	if err := json.Unmarshal(cfg.RouterConfig, &router); err != nil {
+		t.Fatalf("unmarshal filtered router: %v", err)
+	}
+	rules := router["rules"].([]any)
+	if len(rules) != 1 || rules[0].(map[string]any)["outboundTag"] != "xray-proxy" {
+		t.Fatalf("expected only xray-proxy rule left for Xray, got %v", rules)
+	}
+
+	// 2. ICMP planner must honor the higher-priority ICMP rule (direct).
+	plan := buildVpnIcmpPlan(
+		[]vpnNet{{tag: "wg-1", subnets: []string{"10.7.2.0/24"}}},
+		[]byte(routerJSON),
+		[]byte(outboundsJSON),
+		nil,
+		nil,
+	)
+	if !plan.directNat {
+		t.Fatalf("expected higher-priority ICMP rule to route to direct (directNat=true), got %+v", plan)
+	}
+}
+
 func TestCollectTestableOutboundsAndProxyOptions_SkipDisabled(t *testing.T) {
 	allObs := `[
 		{"tag": "direct", "protocol": "freedom"},

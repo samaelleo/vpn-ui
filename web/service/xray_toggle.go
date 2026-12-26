@@ -44,6 +44,17 @@ func collectDisabledOutboundTags(xrayConfig *xray.Config) map[string]bool {
 	return disabled
 }
 
+func isIcmpOnlyRoutingRule(rule map[string]any) bool {
+	if rule == nil {
+		return false
+	}
+	netStr, ok := rule["network"].(string)
+	if !ok {
+		return false
+	}
+	return strings.EqualFold(strings.TrimSpace(netStr), "icmp")
+}
+
 func isApiRoutingRule(rule map[string]any) bool {
 	if rule == nil {
 		return false
@@ -166,7 +177,7 @@ func filterDisabledXrayConfig(xrayConfig *xray.Config, preDisabledTags map[strin
 						continue
 					}
 					if !isApiRoutingRule(rule) {
-						if !isTemplateItemEnabled(rule) {
+						if !isTemplateItemEnabled(rule) || isIcmpOnlyRoutingRule(rule) {
 							modified = true
 							continue
 						}
