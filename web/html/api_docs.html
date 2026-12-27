@@ -21,6 +21,8 @@
     align-items: center;
     justify-content: space-between;
     gap: 10px;
+    width: 100%;
+    box-sizing: border-box;
     padding: 10px 12px;
     border-radius: 8px;
     border: 1px solid var(--border);
@@ -35,8 +37,14 @@
     background: var(--surface-2);
   }
   .api-endpoint-main {
+    flex: 1 1 auto;
     min-width: 0;
-    flex: 1;
+  }
+  .api-endpoint-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
   }
   .api-endpoint-path {
     font-family: var(--font-mono);
@@ -44,7 +52,8 @@
     font-weight: 600;
     direction: ltr;
     display: inline-block;
-    word-break: break-all;
+    overflow-wrap: anywhere;
+    word-break: normal;
   }
   .api-endpoint-desc {
     font-size: 12px;
@@ -61,7 +70,7 @@
 
 {{ template "page/body_start" .}}
 {{ template "page/shell_start" . }}
-<a-row :gutter="[16, 16]">
+<a-row class="api-docs-page" :gutter="[16, 16]">
   <!-- Authentication guide -->
   <a-col :span="24">
     <a-card title="Authentication & Quick Start">
@@ -115,12 +124,12 @@
             </div>
             <div class="api-endpoint-desc">[[ ep.desc ]]</div>
           </div>
-          <a-space size="small" @click.native.stop>
+          <div class="api-endpoint-actions" @click.stop>
             <a-tooltip title="Copy curl">
               <a-button size="small" icon="copy" @click="copyCurl(ep)"></a-button>
             </a-tooltip>
             <a-button size="small" type="primary" ghost @click="selectEndpoint(ep)">Try</a-button>
-          </a-space>
+          </div>
         </div>
         <a-empty v-if="filteredEndpoints.length === 0" description="No matching endpoints"></a-empty>
       </div>
@@ -189,13 +198,13 @@
       </div>
       <div v-else>
         <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
-          <a-space>
-            <a-tag :color="respStatusColor" style="font-family:var(--font-mono); font-weight:700;">
+          <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
+            <a-tag :color="respStatusColor" style="margin:0; font-family:var(--font-mono); font-weight:700;">
               HTTP [[ resp.status ]] [[ resp.statusText ]]
             </a-tag>
-            <a-tag style="font-family:var(--font-mono);">[[ resp.durationMs ]] ms</a-tag>
-            <a-tag style="font-family:var(--font-mono);">[[ resp.sizeLabel ]]</a-tag>
-          </a-space>
+            <a-tag style="margin:0; font-family:var(--font-mono);">[[ resp.durationMs ]] ms</a-tag>
+            <a-tag style="margin:0; font-family:var(--font-mono);">[[ resp.sizeLabel ]]</a-tag>
+          </div>
           <a-button size="small" icon="copy" @click="copyText(resp.body)">Copy Response</a-button>
         </div>
         <pre class="api-code">[[ resp.body ]]</pre>
