@@ -280,7 +280,7 @@ func (s *SubService) getLink(inbound *model.Inbound, email string) string {
 		// Emit the real, standard HTTPS proxy URI (https://user:pass@host:port#label)
 		// so proxy importers reading the raw subscription endpoint receive it directly.
 		return s.genHttpsProxyLink(inbound, email)
-	case "wg-c", "awg":
+	case "wg-c":
 		// A real, importable link rather than a card: Xray/sing-box clients speak
 		// WireGuard, so these accounts get a working entry. The full-fidelity .conf
 		// still comes from the Clash sub and the per-client modal.
@@ -290,7 +290,11 @@ func (s *SubService) getLink(inbound *model.Inbound, email string) string {
 		// a connection card: parseable enough for a client to accept the account and
 		// show its quota, with the credentials in the name.
 		return s.genConnectionCard(inbound, email)
-	case "gre", "smartdns":
+	case "awg", "gre", "smartdns":
+		// AmneziaWG obfuscation parameters cannot be represented in a plain wireguard://
+		// URI, so emitting one produces a broken node in raw sub importers. Users still
+		// get working AmneziaWG configs via the web subscription page (.conf / QR) and
+		// the Clash YAML subscription.
 		return ""
 	}
 	return ""
@@ -611,26 +615,16 @@ func (s *SubService) genConnectionCard(inbound *model.Inbound, email string) str
 }
 
 // genWireguardLink emits an importable wireguard:// link per device x endpoint for a wg-c
-// or awg account, in the same shape the panel already hands out for native WireGuard
-// inbounds (Inbound.getWireguardLink in web/assets/js/model/inbound.js): the client
-// private key as the userinfo, the server key/address/mtu as query params. The keys come
-// from the protocol service, which is the only thing that holds them.
-//
-// awg's obfuscation parameters have no place in this URI shape, so an awg link imports as
-// plain WireGuard; the Clash sub carries the amnezia-wg-option block for clients that
-// support it.
+// account, in the same shape the panel already hands out for native WireGuard inbounds
+// (Inbound.getWireguardLink in web/assets/js/model/inbound.js): the client private key as
+// the userinfo, the server key/address/mtu as query params. The keys come from the
+// protocol service, which is the only thing that holds them.
 func (s *SubService) genWireguardLink(inbound *model.Inbound, email string) string {
 	var params []service.WgcClientParams
 	var err error
 	switch inbound.Protocol {
 	case model.WGC:
 		params, err = s.wgcService.RenderClientParams(inbound, email, s.address)
-	case model.AWG:
-		var awgParams []service.AwgClientParams
-		awgParams, err = s.awgService.RenderClientParams(inbound, email, s.address)
-		for _, p := range awgParams {
-			params = append(params, p.WgcClientParams)
-		}
 	default:
 		return ""
 	}
