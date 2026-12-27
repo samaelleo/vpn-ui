@@ -665,6 +665,42 @@ func TestGetInboundsBySubIdSelectsOnlyMatchingEnabledInbounds(t *testing.T) {
 	}
 }
 
+func TestGetInboundsBySubIdFollowsPanelSortOrder(t *testing.T) {
+	newSubTestDB(t)
+	const subId = "sub-alice"
+
+	unpos1 := seedSubInbound(t, model.VLESS, 41511, "Unpos1", subClient("alice@example.com", subId))
+	posSecond := seedSubInbound(t, model.VLESS, 41512, "PosSecond", subClient("alice@example.com", subId))
+	unpos2 := seedSubInbound(t, model.VLESS, 41513, "Unpos2", subClient("alice@example.com", subId))
+	posFirst := seedSubInbound(t, model.VLESS, 41514, "PosFirst", subClient("alice@example.com", subId))
+
+	db := database.GetDB()
+	if err := db.Model(posSecond).Update("sort_order", 2).Error; err != nil {
+		t.Fatalf("set sort_order: %v", err)
+	}
+	if err := db.Model(posFirst).Update("sort_order", 1).Error; err != nil {
+		t.Fatalf("set sort_order: %v", err)
+	}
+
+	got, err := subSvc().getInboundsBySubId(subId)
+	if err != nil {
+		t.Fatalf("getInboundsBySubId: %v", err)
+	}
+	want := []int{posFirst.Id, posSecond.Id, unpos1.Id, unpos2.Id}
+	var gotIDs []int
+	for _, in := range got {
+		gotIDs = append(gotIDs, in.Id)
+	}
+	if len(gotIDs) != len(want) {
+		t.Fatalf("inbounds = %v, want %v", gotIDs, want)
+	}
+	for i := range want {
+		if gotIDs[i] != want[i] {
+			t.Fatalf("inbounds = %v, want %v", gotIDs, want)
+		}
+	}
+}
+
 // One inbound whose settings blob is not valid JSON used to fail the whole query:
 // SQLite's JSON functions RAISE on malformed input, and the scan evaluates them per
 // row, so every subscription on the panel answered "Error!" because of a single

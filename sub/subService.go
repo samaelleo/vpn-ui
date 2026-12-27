@@ -193,11 +193,12 @@ func (s *SubService) getInboundsBySubId(subId string) ([]*model.Inbound, error) 
 	// allow "hysteria2" so imports stored with the literal v2 protocol
 	// string still surface here (#4081)
 	//
-	// Ordered by id so the response is stable across refreshes: an account served on
-	// several inbounds is rendered in membership order, and the node-name
-	// disambiguation in subScope.uniqueName leaves the FIRST claimant's name alone,
-	// so an unspecified order would let a subscriber's node names shuffle between
-	// polls. SQLite already returns rowid order for this shape; this pins it.
+	// Ordered by the panel's sort_order first (rows the operator dragged into
+	// place) and id ASC as a fallback so the response matches the panel order and
+	// stays stable across refreshes: an account served on several inbounds is
+	// rendered in that order, and the node-name disambiguation in
+	// subScope.uniqueName leaves the FIRST claimant's name alone, so an
+	// unspecified order would let a subscriber's node names shuffle between polls.
 	err := db.Model(model.Inbound{}).Preload("ClientStats").Where(`id in (
 		SELECT DISTINCT inbounds.id
 		FROM inbounds,
@@ -206,7 +207,7 @@ func (s *SubService) getInboundsBySubId(subId string) ([]*model.Inbound, error) 
 		WHERE
 			protocol in ('vmess','vless','trojan','shadowsocks','hysteria','hysteria2','anytls','tuic','naive','mtproto','ssh','httpsproxy','wg-c','awg','gre','smartdns','openvpn','l2tp','pptp','openconnect','sstp','ikev2')
 			AND JSON_EXTRACT(client.value, '$.subId') = ? AND enable = ?
-	)`, subId, true).Order("id ASC").Find(&inbounds).Error
+	)`, subId, true).Order("CASE WHEN sort_order > 0 THEN 0 ELSE 1 END, sort_order ASC, id ASC").Find(&inbounds).Error
 	if err != nil {
 		return nil, err
 	}
