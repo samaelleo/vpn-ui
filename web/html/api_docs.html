@@ -1,0 +1,407 @@
+{{ template "page/head_start" .}}
+<style>
+  .api-docs-page pre.api-code {
+    margin: 0;
+    padding: 12px 14px;
+    border-radius: 8px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.55;
+    overflow: auto;
+    max-height: 360px;
+    direction: ltr;
+    text-align: left;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .api-endpoint-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    margin-bottom: 8px;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+  .api-endpoint-item:hover,
+  .api-endpoint-item.is-selected {
+    border-color: var(--accent);
+    background: var(--surface-2);
+  }
+  .api-endpoint-main {
+    min-width: 0;
+    flex: 1;
+  }
+  .api-endpoint-path {
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    font-weight: 600;
+    direction: ltr;
+    display: inline-block;
+    word-break: break-all;
+  }
+  .api-endpoint-desc {
+    font-size: 12px;
+    color: var(--text-3);
+    margin-top: 2px;
+  }
+  .api-list-scroll {
+    max-height: 620px;
+    overflow-y: auto;
+    padding-right: 4px;
+  }
+</style>
+{{ template "page/head_end" .}}
+
+{{ template "page/body_start" .}}
+{{ template "page/shell_start" . }}
+<a-row :gutter="[16, 16]">
+  <!-- Authentication guide -->
+  <a-col :span="24">
+    <a-card title="Authentication & Quick Start">
+      <template slot="extra">
+        <a-tag color="blue" style="font-family: var(--font-mono); direction: ltr;">Base URL: [[ origin ]][[ basePath ]]</a-tag>
+      </template>
+      <p style="margin-bottom: 10px; font-size: 13px; color: var(--text-2);">
+        The panel REST API uses session cookies. First sign in via <code>POST [[ basePath ]]login</code> to store a cookie, then pass it on subsequent calls. Unauthenticated requests to <code>/panel/api/*</code> intentionally return <code>404</code>.
+      </p>
+      <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+        <pre class="api-code" style="flex:1; min-width:260px;">[[ authCurlExample ]]</pre>
+        <a-button icon="copy" @click="copyText(authCurlExample)">Copy curl</a-button>
+      </div>
+    </a-card>
+  </a-col>
+
+  <!-- Left: Searchable endpoint catalog -->
+  <a-col :xs="24" :lg="11">
+    <a-card title="Endpoints">
+      <template slot="extra">
+        <a-tag>[[ filteredEndpoints.length ]]</a-tag>
+      </template>
+      <div style="display:flex; gap:8px; margin-bottom:12px; flex-wrap:wrap;">
+        <a-input-search
+          v-model="search"
+          placeholder="Search path or description..."
+          allow-clear
+          style="flex:1; min-width:180px;"
+        ></a-input-search>
+        <a-select
+          v-model="category"
+          :dropdown-class-name="themeSwitcher.currentTheme"
+          style="width:130px;"
+        >
+          <a-select-option v-for="cat in categories" :key="cat" :value="cat">[[ cat ]]</a-select-option>
+        </a-select>
+      </div>
+      <div class="api-list-scroll">
+        <div
+          v-for="(ep, idx) in filteredEndpoints"
+          :key="ep.method + ep.path + idx"
+          class="api-endpoint-item"
+          :class="{ 'is-selected': req.method === ep.method && req.path === ep.path }"
+          @click="selectEndpoint(ep)"
+        >
+          <div class="api-endpoint-main">
+            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+              <a-tag :color="ep.method === 'GET' ? 'green' : 'blue'" style="margin:0; font-family:var(--font-mono); font-size:11px;">[[ ep.method ]]</a-tag>
+              <span class="api-endpoint-path">[[ ep.path ]]</span>
+              <a-tag v-if="ep.danger" color="red" style="margin:0; font-size:10px;">Mutating</a-tag>
+            </div>
+            <div class="api-endpoint-desc">[[ ep.desc ]]</div>
+          </div>
+          <a-space size="small" @click.native.stop>
+            <a-tooltip title="Copy curl">
+              <a-button size="small" icon="copy" @click="copyCurl(ep)"></a-button>
+            </a-tooltip>
+            <a-button size="small" type="primary" ghost @click="selectEndpoint(ep)">Try</a-button>
+          </a-space>
+        </div>
+        <a-empty v-if="filteredEndpoints.length === 0" description="No matching endpoints"></a-empty>
+      </div>
+    </a-card>
+  </a-col>
+
+  <!-- Right: Interactive tester -->
+  <a-col :xs="24" :lg="13">
+    <a-card title="Interactive API Tester">
+      <a-alert
+        v-if="selectedDanger"
+        type="warning"
+        show-icon
+        message="This endpoint modifies or deletes live panel data. Double-check parameters before sending."
+        style="margin-bottom: 12px;"
+      ></a-alert>
+      <a-form layout="vertical">
+        <a-form-item label="Request">
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <a-select
+              v-model="req.method"
+              :dropdown-class-name="themeSwitcher.currentTheme"
+              style="width:105px;"
+            >
+              <a-select-option value="GET">GET</a-select-option>
+              <a-select-option value="POST">POST</a-select-option>
+            </a-select>
+            <a-input
+              v-model.trim="req.path"
+              placeholder="panel/api/server/status"
+              style="flex:1; min-width:200px; font-family:var(--font-mono); direction:ltr;"
+            >
+              <span slot="addonBefore" style="font-family:var(--font-mono); font-size:12px;">[[ basePath ]]</span>
+            </a-input>
+          </div>
+        </a-form-item>
+
+        <a-form-item v-if="req.method === 'POST'">
+          <template slot="label">
+            <div style="display:flex; align-items:center; justify-content:space-between; width:100%;">
+              <span>JSON Body (optional)</span>
+              <a-button size="small" type="link" @click="formatBody">Format JSON</a-button>
+            </div>
+          </template>
+          <a-textarea
+            v-model="req.body"
+            :rows="6"
+            placeholder="{}"
+            style="font-family:var(--font-mono); font-size:12px; direction:ltr;"
+          ></a-textarea>
+        </a-form-item>
+
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px;">
+          <a-button type="primary" icon="thunderbolt" :loading="sending" @click="sendRequest">
+            Send Request
+          </a-button>
+          <a-button icon="copy" @click="copyCurl(req)">Copy curl</a-button>
+          <a-button icon="delete" @click="clearResponse" :disabled="!resp.ran">Clear</a-button>
+        </div>
+      </a-form>
+
+      <a-divider style="margin: 12px 0;">Response</a-divider>
+
+      <div v-if="!resp.ran" style="text-align:center; padding:30px 12px; color:var(--text-3); font-size:13px;">
+        Pick an endpoint on the left or enter a path, then click <b>Send Request</b>.
+      </div>
+      <div v-else>
+        <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+          <a-space>
+            <a-tag :color="respStatusColor" style="font-family:var(--font-mono); font-weight:700;">
+              HTTP [[ resp.status ]] [[ resp.statusText ]]
+            </a-tag>
+            <a-tag style="font-family:var(--font-mono);">[[ resp.durationMs ]] ms</a-tag>
+            <a-tag style="font-family:var(--font-mono);">[[ resp.sizeLabel ]]</a-tag>
+          </a-space>
+          <a-button size="small" icon="copy" @click="copyText(resp.body)">Copy Response</a-button>
+        </div>
+        <pre class="api-code">[[ resp.body ]]</pre>
+      </div>
+    </a-card>
+  </a-col>
+</a-row>
+{{ template "page/shell_end" . }}
+{{ template "page/body_scripts" . }}
+{{ template "component/aSidebar" . }}
+{{ template "component/aThemeSwitch" . }}
+<script>
+  const API_CATALOG = [
+    // Server
+    { category: 'Server', method: 'GET', path: 'panel/api/server/status', desc: 'System status (CPU, RAM, disk, uptime, Xray state, network IO).', sampleBody: '', danger: false },
+    { category: 'Server', method: 'GET', path: 'panel/api/server/timeSync', desc: 'Host clock, timezone, NTP status, and SNTP offset check (?refresh=1 to bypass cache).', sampleBody: '', danger: false },
+    { category: 'Server', method: 'POST', path: 'panel/api/server/syncTime', desc: 'Enable NTP and force clock synchronization.', sampleBody: '', danger: true },
+    { category: 'Server', method: 'GET', path: 'panel/api/server/userStats', desc: 'Aggregate online/active/depleted client summary.', sampleBody: '', danger: false },
+    { category: 'Server', method: 'GET', path: 'panel/api/server/serverName', desc: 'Read the configured server label.', sampleBody: '', danger: false },
+    { category: 'Server', method: 'GET', path: 'panel/api/server/panelLocation', desc: 'Public egress IP and country code.', sampleBody: '', danger: false },
+    { category: 'Server', method: 'GET', path: 'panel/api/server/getXrayVersion', desc: 'List available Xray-core versions.', sampleBody: '', danger: false },
+    { category: 'Server', method: 'GET', path: 'panel/api/server/getNewUUID', desc: 'Generate a fresh UUID.', sampleBody: '', danger: false },
+    { category: 'Server', method: 'GET', path: 'panel/api/server/getNewX25519Cert', desc: 'Generate an X25519 key pair for REALITY/WireGuard.', sampleBody: '', danger: false },
+    { category: 'Server', method: 'GET', path: 'panel/api/server/getConfigJson', desc: 'Return the live generated Xray config.json.', sampleBody: '', danger: false },
+    { category: 'Server', method: 'POST', path: 'panel/api/server/restartXrayService', desc: 'Restart Xray-core process.', sampleBody: '', danger: true },
+    { category: 'Server', method: 'GET', path: 'panel/api/server/checkUpdate', desc: 'Check GitHub for latest panel release.', sampleBody: '', danger: false },
+    { category: 'Server', method: 'GET', path: 'panel/api/server/geofileStatus', desc: 'Local geoip/geosite file sizes and modification times.', sampleBody: '', danger: false },
+
+    // Inbounds
+    { category: 'Inbounds', method: 'GET', path: 'panel/api/inbounds/list', desc: 'List all inbounds visible to the current admin.', sampleBody: '', danger: false },
+    { category: 'Inbounds', method: 'GET', path: 'panel/api/inbounds/get/1', desc: 'Get a single inbound by ID (replace 1 with target ID).', sampleBody: '', danger: false },
+    { category: 'Inbounds', method: 'GET', path: 'panel/api/inbounds/getClientTraffics/EMAIL', desc: 'Get traffic record by client email.', sampleBody: '', danger: false },
+    { category: 'Inbounds', method: 'POST', path: 'panel/api/inbounds/onlines', desc: 'List currently online client emails.', sampleBody: '', danger: false },
+    { category: 'Inbounds', method: 'POST', path: 'panel/api/inbounds/onlineMemberships', desc: 'List online <inboundId>:<email> pairs.', sampleBody: '', danger: false },
+    { category: 'Inbounds', method: 'POST', path: 'panel/api/inbounds/lastOnline', desc: 'Map of client email to last online unix ms timestamp.', sampleBody: '', danger: false },
+    { category: 'Inbounds', method: 'POST', path: 'panel/api/inbounds/clientIps/EMAIL', desc: 'Get recorded source IPs for a client email.', sampleBody: '', danger: false },
+    { category: 'Inbounds', method: 'POST', path: 'panel/api/inbounds/addClient', desc: 'Add a client to an inbound.', sampleBody: '{\n  "id": 1,\n  "settings": "{\\"clients\\":[{\\"id\\":\\"UUID\\",\\"email\\":\\"demo\\",\\"enable\\":true}]}"\n}', danger: true },
+    { category: 'Inbounds', method: 'POST', path: 'panel/api/inbounds/1/resetClientTraffic/EMAIL', desc: 'Reset traffic counters for one client on an inbound.', sampleBody: '', danger: true },
+
+    // Clients
+    { category: 'Clients', method: 'GET', path: 'panel/api/clients/list?page=1&size=25&search=&sort=newest', desc: 'Paginated account-centric client list.', sampleBody: '', danger: false },
+    { category: 'Clients', method: 'GET', path: 'panel/api/clients/assignable', desc: 'Inbounds the current admin can assign clients to.', sampleBody: '', danger: false },
+
+    // Xray
+    { category: 'Xray', method: 'POST', path: 'panel/xray/', desc: 'Fetch current Xray template config and inbound tags.', sampleBody: '', danger: false },
+    { category: 'Xray', method: 'GET', path: 'panel/xray/getOutboundsTraffic', desc: 'Traffic counters per outbound tag.', sampleBody: '', danger: false },
+    { category: 'Xray', method: 'GET', path: 'panel/xray/health', desc: 'Orphaned VPN outbound tunnel and IP conflict health report.', sampleBody: '', danger: false },
+    { category: 'Xray', method: 'GET', path: 'panel/xray/speedOutbound/status', desc: 'Latest outbound speed test batch status and results.', sampleBody: '', danger: false },
+    { category: 'Xray', method: 'GET', path: 'panel/xray/sub/list', desc: 'List configured outbound subscription feeds.', sampleBody: '', danger: false },
+
+    // Settings
+    { category: 'Settings', method: 'POST', path: 'panel/setting/all', desc: 'Read all panel settings (requires Panel Settings permission).', sampleBody: '', danger: false },
+    { category: 'Settings', method: 'GET', path: 'panel/setting/outboundHealth/status', desc: 'Scheduled outbound Real Delay health monitor snapshot.', sampleBody: '', danger: false },
+    { category: 'Settings', method: 'POST', path: 'panel/setting/outboundHealth/run', desc: 'Trigger an immediate outbound Real Delay health sweep.', sampleBody: '', danger: true },
+    { category: 'Settings', method: 'GET', path: 'panel/setting/ssl/status', desc: 'Managed SSL certificate inventory and status.', sampleBody: '', danger: false },
+    { category: 'Settings', method: 'GET', path: 'panel/setting/service', desc: 'Panel systemd unit status.', sampleBody: '', danger: false },
+  ];
+
+  new Vue({
+    delimiters: ['[[', ']]'],
+    el: '#app',
+    data: {
+      themeSwitcher,
+      pageTitle: 'API',
+      pageClass: 'api-docs-page',
+      origin: window.location.origin,
+      basePath: '{{ .base_path }}',
+      search: '',
+      category: 'All',
+      categories: ['All', 'Server', 'Inbounds', 'Clients', 'Xray', 'Settings'],
+      endpoints: API_CATALOG,
+      req: {
+        method: 'GET',
+        path: 'panel/api/server/status',
+        body: '',
+      },
+      sending: false,
+      resp: {
+        ran: false,
+        status: 0,
+        statusText: '',
+        durationMs: 0,
+        sizeLabel: '0 B',
+        body: '',
+      },
+    },
+    computed: {
+      authCurlExample() {
+        const base = this.origin + this.basePath;
+        return `# 1. Login and save session cookie\ncurl -c cookies.txt -X POST "${base}login" \\\n  -d "username=ADMIN&password=PASSWORD"\n\n# 2. Call an API endpoint\ncurl -b cookies.txt "${base}panel/api/server/status"`;
+      },
+      filteredEndpoints() {
+        const q = String(this.search || '').toLowerCase().trim();
+        return this.endpoints.filter(ep => {
+          if (this.category !== 'All' && ep.category !== this.category) return false;
+          if (!q) return true;
+          return ep.path.toLowerCase().includes(q) || ep.desc.toLowerCase().includes(q) || ep.method.toLowerCase().includes(q);
+        });
+      },
+      selectedDanger() {
+        const hit = this.endpoints.find(e => e.method === this.req.method && e.path === this.req.path);
+        return !!(hit && hit.danger);
+      },
+      respStatusColor() {
+        if (this.resp.status >= 200 && this.resp.status < 300) return 'green';
+        if (this.resp.status >= 400 && this.resp.status < 500) return 'orange';
+        return 'red';
+      },
+    },
+    methods: {
+      selectEndpoint(ep) {
+        this.req.method = ep.method;
+        this.req.path = ep.path;
+        this.req.body = ep.sampleBody || '';
+      },
+      buildFullUrl(path) {
+        const clean = String(path || '').replace(/^\/+/, '');
+        return this.origin + this.basePath + clean;
+      },
+      buildCurl(ep) {
+        const url = this.buildFullUrl(ep.path);
+        if (ep.method === 'POST') {
+          const body = String(ep.body || ep.sampleBody || '').trim();
+          if (body) {
+            return `curl -b cookies.txt -X POST "${url}" \\\n  -H "Content-Type: application/json" \\\n  -d '${body.replace(/\n\s*/g, ' ')}'`;
+          }
+          return `curl -b cookies.txt -X POST "${url}"`;
+        }
+        return `curl -b cookies.txt "${url}"`;
+      },
+      copyCurl(ep) {
+        this.copyText(this.buildCurl(ep));
+      },
+      copyText(text) {
+        if (typeof ClipboardManager !== 'undefined' && ClipboardManager.copyText) {
+          ClipboardManager.copyText(text).then(() => this.$message.success('Copied'));
+          return;
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => this.$message.success('Copied'));
+          return;
+        }
+        this.$message.info('Copy not supported in this browser context');
+      },
+      formatBody() {
+        const raw = String(this.req.body || '').trim();
+        if (!raw) return;
+        try {
+          this.req.body = JSON.stringify(JSON.parse(raw), null, 2);
+        } catch (e) {
+          this.$message.error('Invalid JSON: ' + e.message);
+        }
+      },
+      clearResponse() {
+        this.resp = { ran: false, status: 0, statusText: '', durationMs: 0, sizeLabel: '0 B', body: '' };
+      },
+      async sendRequest() {
+        const clean = String(this.req.path || '').replace(/^\/+/, '');
+        if (!clean) {
+          this.$message.warning('Enter an endpoint path');
+          return;
+        }
+        const url = this.basePath + clean;
+        const opts = {
+          method: this.req.method,
+          credentials: 'same-origin',
+          headers: {},
+        };
+        if (this.req.method === 'POST' && String(this.req.body || '').trim() !== '') {
+          opts.headers['Content-Type'] = 'application/json';
+          opts.body = this.req.body;
+        }
+        this.sending = true;
+        const started = performance.now();
+        try {
+          const res = await fetch(url, opts);
+          const text = await res.text();
+          const elapsed = Math.round(performance.now() - started);
+          let display = text;
+          try {
+            display = JSON.stringify(JSON.parse(text), null, 2);
+          } catch (e) { /* keep raw text */ }
+          const bytes = new Blob([text]).size;
+          const sizeLabel = bytes >= 1024 ? (bytes / 1024).toFixed(1) + ' KB' : bytes + ' B';
+          this.resp = {
+            ran: true,
+            status: res.status,
+            statusText: res.statusText || '',
+            durationMs: elapsed,
+            sizeLabel,
+            body: display || '(empty response)',
+          };
+        } catch (e) {
+          this.resp = {
+            ran: true,
+            status: 0,
+            statusText: 'Network Error',
+            durationMs: Math.round(performance.now() - started),
+            sizeLabel: '0 B',
+            body: String(e && e.message ? e.message : e),
+          };
+        } finally {
+          this.sending = false;
+        }
+      },
+    },
+  });
+</script>
+{{ template "page/body_end" . }}

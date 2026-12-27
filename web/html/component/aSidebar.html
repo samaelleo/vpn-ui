@@ -106,6 +106,13 @@
                         title: '{{ i18n "menu.resellers"}}'
                     },
                     {{ end }}
+                    {{ if .perms.accessPanelSettings }}
+                    {
+                        key: '{{ .base_path }}panel/api-docs',
+                        icon: 'api',
+                        title: 'API'
+                    },
+                    {{ end }}
                     {
                         key: '{{ .base_path }}logout/',
                         icon: 'logout',
