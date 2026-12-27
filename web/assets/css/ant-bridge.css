@@ -179,6 +179,40 @@
   color:var(--on-accent);
   filter:brightness(1.08);
 }
+:is(.bo-shell,.login-app,.ant-modal,.ant-drawer,.ant-select-dropdown,.ant-dropdown,.ant-popover) .ant-btn-background-ghost {
+  background:transparent !important;
+  border-color:var(--border-strong);
+  color:var(--text-2);
+}
+:is(.bo-shell,.login-app,.ant-modal,.ant-drawer,.ant-select-dropdown,.ant-dropdown,.ant-popover) .ant-btn-background-ghost:hover,
+:is(.bo-shell,.login-app,.ant-modal,.ant-drawer,.ant-select-dropdown,.ant-dropdown,.ant-popover) .ant-btn-background-ghost:focus {
+  background:var(--accent-weak) !important;
+  border-color:var(--accent);
+  color:var(--accent);
+}
+:is(.bo-shell,.login-app,.ant-modal,.ant-drawer,.ant-select-dropdown,.ant-dropdown,.ant-popover) .ant-btn-primary.ant-btn-background-ghost {
+  background:transparent !important;
+  border-color:var(--accent);
+  color:var(--accent);
+}
+:is(.bo-shell,.login-app,.ant-modal,.ant-drawer,.ant-select-dropdown,.ant-dropdown,.ant-popover) .ant-btn-primary.ant-btn-background-ghost:hover,
+:is(.bo-shell,.login-app,.ant-modal,.ant-drawer,.ant-select-dropdown,.ant-dropdown,.ant-popover) .ant-btn-primary.ant-btn-background-ghost:focus {
+  background:var(--accent-weak) !important;
+  border-color:var(--accent);
+  color:var(--accent);
+  filter:none;
+}
+:is(.bo-shell,.login-app,.ant-modal,.ant-drawer,.ant-select-dropdown,.ant-dropdown,.ant-popover) .ant-btn-danger.ant-btn-background-ghost {
+  background:transparent !important;
+  border-color:var(--error);
+  color:var(--error);
+}
+:is(.bo-shell,.login-app,.ant-modal,.ant-drawer,.ant-select-dropdown,.ant-dropdown,.ant-popover) .ant-btn-danger.ant-btn-background-ghost:hover,
+:is(.bo-shell,.login-app,.ant-modal,.ant-drawer,.ant-select-dropdown,.ant-dropdown,.ant-popover) .ant-btn-danger.ant-btn-background-ghost:focus {
+  background:var(--error-weak) !important;
+  border-color:var(--error);
+  color:var(--error);
+}
 :is(.bo-shell,.login-app,.ant-modal,.ant-drawer,.ant-select-dropdown,.ant-dropdown,.ant-popover) .ant-btn-danger {
   background:var(--error-weak);
   border-color:var(--error);

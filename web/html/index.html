@@ -2617,7 +2617,7 @@
           this.panelUpdate.phase = 'restarting';
           this.panelUpdate.percent = 100;
           this.panelUpdate.speed = 0;
-          setTimeout(() => location.reload(), 9000);
+          this.waitForPanelRestartAndReload();
         } catch (e) {
           clearInterval(poll);
           this.panelUpdate.updating = false;
@@ -2625,6 +2625,31 @@
           this.panelUpdate.speed = 0;
           this.panelUpdate.error = '' + e;
         }
+      },
+      // Polls /panel/api/server/updateProgress with raw axios until the newly
+      // started panel process answers cleanly (200 JSON with phase !== 'restarting'/'installing'
+      // and running === false), then reloads. Avoids blind reload into reverse-proxy 502s.
+      waitForPanelRestartAndReload() {
+        if (this.panelUpdateReloadArmed) return;
+        this.panelUpdateReloadArmed = true;
+        const deadline = Date.now() + 90000;
+        const probe = async () => {
+          try {
+            const res = await axios.get('/panel/api/server/updateProgress', { timeout: 3000 });
+            const obj = res && res.data && res.data.success ? res.data.obj : null;
+            if (obj && !obj.running && obj.phase !== 'restarting' && obj.phase !== 'installing') {
+              location.reload();
+              return;
+            }
+          } catch (e) { /* still restarting (502/503/network error) - retry */ }
+          if (Date.now() >= deadline) {
+            location.reload();
+            return;
+          }
+          setTimeout(probe, 1500);
+        };
+        // Initial 3s grace period so the old process has time to begin shutting down.
+        setTimeout(probe, 3000);
       },
       // Asks the server to abort the download. The blocked updatePanel request is what
       // actually resolves the UI, so this only arms the cancel and waits.
@@ -2706,10 +2731,7 @@
             this.panelUpdate.phase = st.phase;
             this.panelUpdate.percent = 100;
             this.panelUpdate.speed = 0;
-            if (!this.panelUpdateReloadArmed) {
-              this.panelUpdateReloadArmed = true;
-              setTimeout(() => location.reload(), 9000);
-            }
+            this.waitForPanelRestartAndReload();
             return;
           }
           if (!st.running) {
@@ -2967,7 +2989,7 @@
           }
           this.panelUpdate.phase = 'restarting';
           this.panelUpdate.percent = 100;
-          setTimeout(() => location.reload(), 9000);
+          this.waitForPanelRestartAndReload();
         } catch (e) {
           this.resetPanelUpdate();
           this.panelUpdate.error = '' + e;
