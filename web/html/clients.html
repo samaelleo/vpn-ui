@@ -570,7 +570,7 @@
           col('used', '{{ i18n "pages.clients.quota" }}', 'dataCol', { width: 170 }),
           col('expiry', '{{ i18n "pages.clients.expiry" }}', 'expiresCol', { width: 150 }),
           col('inbounds', '{{ i18n "pages.clients.inbounds" }}', 'servingCol'),
-          col('lastOnline', '{{ i18n "lastOnline" }}', 'seenCol', { width: 100 }),
+          col('lastOnline', '{{ i18n "lastOnline" }}', 'seenCol', { width: 135 }),
           // 104 fitted a switch and a menu button. The Account Info button made three
           // controls, which overflowed the cell and gave the whole table a horizontal
           // scrollbar. Measured, not guessed: switch 28 + gap 6 + button 24 + gap 6 +
@@ -721,6 +721,15 @@
         if (this.isClientOnline(row.email)) return '{{ i18n "online" }}';
         const ts = this.getLastOnline(row.email);
         if (!ts) return '{{ i18n "pages.clients.summaryNever" }}';
+        const d = new Date(ts);
+        const now = new Date();
+        const startOfDay = (dt) => new Date(dt.getFullYear(), dt.getMonth(), dt.getDate()).getTime();
+        const dayDiff = Math.round((startOfDay(d) - startOfDay(now)) / 86400000);
+        if (dayDiff === 0 || dayDiff === -1) {
+          const pad = n => String(n).padStart(2, '0');
+          const dayLabel = new Intl.RelativeTimeFormat(LanguageManager.getLanguage(), { numeric: 'auto' }).format(dayDiff, 'day');
+          return `${dayLabel} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+        }
         return IntlUtil.formatRelativeTime(ts);
       },
       toggleDensity() {
