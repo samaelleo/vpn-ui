@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/mhsanaei/3x-ui/v2/database"
 )
 
 const (
@@ -28,6 +30,7 @@ type ServerTimeInfo struct {
 	ServerUnixMs  int64  `json:"serverUnixMs"`
 	Formatted     string `json:"formatted"`
 	Timezone      string `json:"timezone"`
+	TzOffsetSec   int    `json:"tzOffsetSec"`
 	NtpEnabled    bool   `json:"ntpEnabled"`
 	NtpSynced     bool   `json:"ntpSynced"`
 	OffsetMs      int64  `json:"offsetMs"`
@@ -43,7 +46,7 @@ var serverTimeCache struct {
 	fetched time.Time
 }
 
-func formatTimezone(now time.Time) string {
+func formatTimezoneWithName(now time.Time, label string) string {
 	name, offsetSec := now.Zone()
 	sign := "+"
 	if offsetSec < 0 {
@@ -52,10 +55,35 @@ func formatTimezone(now time.Time) string {
 	}
 	h := offsetSec / 3600
 	m := (offsetSec % 3600) / 60
-	if name == "" {
-		name = "UTC"
+	if label == "" {
+		label = name
 	}
-	return fmt.Sprintf("%s (%s%02d:%02d)", name, sign, h, m)
+	if label == "" {
+		label = "UTC"
+	}
+	return fmt.Sprintf("%s (%s%02d:%02d)", label, sign, h, m)
+}
+
+func formatTimezone(now time.Time) string {
+	return formatTimezoneWithName(now, "")
+}
+
+// panelTimeNow returns the current time in the panel's configured Time Zone
+// (falling back to time.Local when unset or when the DB is unavailable).
+func panelTimeNow() (time.Time, int, string) {
+	loc := time.Local
+	label := ""
+	if database.GetDB() != nil {
+		if configured, err := (&SettingService{}).GetTimeLocation(); err == nil && configured != nil {
+			loc = configured
+			if configured != time.Local {
+				label = configured.String()
+			}
+		}
+	}
+	now := time.Now().In(loc)
+	_, offsetSec := now.Zone()
+	return now, offsetSec, formatTimezoneWithName(now, label)
 }
 
 // parseSNTPTransmitTime converts an RFC 4330 64-bit NTP timestamp (bytes 40..47)
@@ -169,21 +197,23 @@ func (s *ServerService) GetServerTimeInfo(forceRefresh bool) *ServerTimeInfo {
 	serverTimeCache.mu.Unlock()
 
 	if !forceRefresh && fresh {
-		now := time.Now()
+		now, offsetSec, tzLabel := panelTimeNow()
 		cp := *cached
 		cp.ServerUnixMs = now.UnixMilli()
 		cp.Formatted = now.Format("2006-01-02 15:04:05")
-		cp.Timezone = formatTimezone(now)
+		cp.Timezone = tzLabel
+		cp.TzOffsetSec = offsetSec
 		return &cp
 	}
 
 	ntpEnabled, ntpSynced := readSystemdTimeSyncStatus()
 	offsetMs, source, offsetChecked := querySNTPOffset(defaultSNTPServers, 2*time.Second)
-	now := time.Now()
+	now, offsetSec, tzLabel := panelTimeNow()
 	info := &ServerTimeInfo{
 		ServerUnixMs:  now.UnixMilli(),
 		Formatted:     now.Format("2006-01-02 15:04:05"),
-		Timezone:      formatTimezone(now),
+		Timezone:      tzLabel,
+		TzOffsetSec:   offsetSec,
 		NtpEnabled:    ntpEnabled,
 		NtpSynced:     ntpSynced,
 		OffsetMs:      offsetMs,

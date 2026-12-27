@@ -2038,10 +2038,11 @@
       // lands or when the country could not be determined.
       serverTimeDisplay() {
         if (!this.serverTime) return '...';
-        const d = new Date(this.serverTimeTick + this.serverTimeDeltaMs);
+        const offsetMs = (this.serverTime.tzOffsetSec || 0) * 1000;
+        const d = new Date(this.serverTimeTick + this.serverTimeDeltaMs + offsetMs);
         const pad = n => String(n).padStart(2, '0');
         const ts = `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
-        return `${ts} UTC`;
+        return `${ts} ${this.serverTime.timezone || 'UTC'}`;
       },
       serverTimeBadgeColor() {
         if (!this.serverTime) return 'default';

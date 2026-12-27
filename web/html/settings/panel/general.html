@@ -162,7 +162,17 @@
             <template #title>{{ i18n "pages.settings.timeZone"}}</template>
             <template #description>{{ i18n "pages.settings.timeZoneDesc"}}</template>
             <template #control>
-                <a-input type="text" v-model="allSetting.timeLocation"></a-input>
+                <a-select
+                    show-search
+                    v-model="allSetting.timeLocation"
+                    :dropdown-class-name="themeSwitcher.currentTheme"
+                    :style="{ width: '100%' }"
+                    :filter-option="filterTimeZoneOption"
+                >
+                    <a-select-option v-for="tz in timeZoneOptions" :key="tz" :value="tz">
+                        [[ tz ]]
+                    </a-select-option>
+                </a-select>
             </template>
         </a-setting-list-item>
         <a-setting-list-item paddings="small">

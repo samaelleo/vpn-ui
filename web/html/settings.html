@@ -400,6 +400,12 @@
       }
     },
     methods: {
+      filterTimeZoneOption(input, option) {
+        const needle = String(input || '').toLowerCase().trim();
+        if (!needle) return true;
+        const val = String((option.componentOptions && option.componentOptions.propsData && option.componentOptions.propsData.value) || '').toLowerCase();
+        return val.includes(needle);
+      },
       loading(spinning = true) {
         this.loadingStates.spinning = spinning;
       },
@@ -1403,6 +1409,41 @@
       },
     },
     computed: {
+      timeZoneOptions() {
+        const fallback = [
+          'Asia/Tehran', 'Asia/Dubai', 'Asia/Tokyo', 'Asia/Singapore',
+          'Asia/Seoul', 'Asia/Shanghai', 'Asia/Hong_Kong', 'Asia/Kolkata',
+          'Europe/Istanbul', 'Europe/Berlin', 'Europe/Amsterdam', 'Europe/London',
+          'Europe/Paris', 'Europe/Helsinki', 'Europe/Tirane', 'Europe/Vienna',
+          'Europe/Stockholm', 'Europe/Warsaw', 'Europe/Moscow', 'Europe/Zurich',
+          'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles',
+          'America/Toronto', 'America/Sao_Paulo', 'Australia/Sydney',
+        ];
+        let zones = fallback;
+        try {
+          if (typeof Intl !== 'undefined' && typeof Intl.supportedValuesOf === 'function') {
+            const list = Intl.supportedValuesOf('timeZone');
+            if (Array.isArray(list) && list.length > 0) {
+              zones = list;
+            }
+          }
+        } catch (e) { /* use fallback */ }
+        const seen = new Set();
+        const out = [];
+        const add = (tz) => {
+          const clean = String(tz || '').trim();
+          if (!clean || seen.has(clean)) return;
+          seen.add(clean);
+          out.push(clean);
+        };
+        add('Local');
+        add('UTC');
+        if (this.allSetting && this.allSetting.timeLocation) {
+          add(this.allSetting.timeLocation);
+        }
+        zones.forEach(add);
+        return out;
+      },
       ldapInboundTagList: {
         get: function () {
           const csv = this.allSetting.ldapInboundTags || "";
