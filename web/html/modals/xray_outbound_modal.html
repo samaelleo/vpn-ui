@@ -40,6 +40,8 @@
     // passes, so nothing catches it before a browser does.
     const VPN_OUT_LABELS = {
         vpnOutServer: '{{ i18n "pages.xray.outbound.vpnOutServer" }}',
+        vpnOutListenPort: '{{ i18n "pages.xray.outbound.vpnOutListenPort" }}',
+        vpnOutListenPortHelp: '{{ i18n "pages.xray.outbound.vpnOutListenPortHelp" }}',
         vpnOutEndpoint: '{{ i18n "pages.xray.outbound.vpnOutEndpoint" }}',
         vpnOutTunAddress: '{{ i18n "pages.xray.outbound.vpnOutTunAddress" }}',
         vpnOutLocalAddress: '{{ i18n "pages.xray.outbound.vpnOutLocalAddress" }}',
@@ -130,6 +132,9 @@
         vpnStatusDetail: '',
         vpnStatusUp: false,
         vpnStatusLoading: false,
+        wgPeerGen: null,
+        wgPeerHost: '',
+        wgPeerLoading: false,
         // The same for an SSH tunnel, log included. It used to live only in the
         // SSH manager dialog, which the outbound toolbar no longer opens; without
         // it a refused key or a wrong host-key pin has nowhere to say so.
@@ -161,6 +166,9 @@
             this.vpnStatusText = '';
             this.vpnStatusDetail = '';
             this.vpnStatusUp = false;
+            this.wgPeerGen = null;
+            this.wgPeerHost = '';
+            this.wgPeerLoading = false;
             this.sshStatusText = '';
             this.sshStatusLog = '';
             this.sshStatusUp = false;
@@ -436,6 +444,81 @@
             // panel cannot read one (see VPN_OUT_IMPORT).
             vpnImportSpec(kind) {
                 return VPN_OUT_IMPORT[kind];
+            },
+            // Generates matching server/peer WireGuard keypairs for reverse/listen
+            // mode so a remote exit node behind NAT/CGNAT can dial this outbound.
+            async generateWgReverseKeys() {
+                outModal.wgPeerLoading = true;
+                try {
+                    const msg = await HttpUtil.post('/panel/xray/vpnoutbound/wgkeygen', {});
+                    if (!msg || !msg.success || !msg.obj) {
+                        this.$message.error((msg && msg.msg) || 'Failed to generate keys');
+                        return;
+                    }
+                    const obj = msg.obj;
+                    const settings = outModal.outbound.settings;
+                    const p = settings.params;
+                    p.privateKey = obj.serverPrivateKey || '';
+                    settings.touch('privateKey');
+                    p.peerPublicKey = obj.peerPublicKey || '';
+                    p.endpoint = '';
+                    if (!p.listenPort) p.listenPort = obj.listenPort || 51825;
+                    if (!p.address) p.address = obj.address || '10.66.0.1/24';
+                    p.keepalive = 0;
+                    if (!p.mtu) p.mtu = 1380;
+                    outModal.wgPeerGen = obj;
+                    outModal.wgPeerHost = obj.host || '';
+                    this.$message.success('{{ i18n "pages.xray.outbound.vpnOutReverseGen" }}');
+                } finally {
+                    outModal.wgPeerLoading = false;
+                }
+            },
+            wgReversePeerConfig() {
+                const g = outModal.wgPeerGen;
+                if (!g) return '';
+                const p = (outModal.outbound.settings && outModal.outbound.settings.params) || {};
+                let peerAddr = '10.66.0.2/32';
+                const rawAddr = String(p.address || '').split(',')[0].trim().split('/')[0].trim();
+                const parts = rawAddr.split('.');
+                if (parts.length === 4 && parts.every(n => /^\d+$/.test(n))) {
+                    const last = parseInt(parts[3], 10);
+                    parts[3] = String(last >= 254 ? 1 : last + 1);
+                    peerAddr = parts.join('.') + '/32';
+                }
+                const mtu = p.mtu || 1380;
+                const host = (outModal.wgPeerHost || '').trim() || '<SERVER_IP>';
+                const port = p.listenPort || 51825;
+                const lines = [
+                    '[Interface]',
+                    'PrivateKey = ' + g.peerPrivateKey,
+                    'Address = ' + peerAddr,
+                    'MTU = ' + mtu,
+                    '',
+                    '[Peer]',
+                    'PublicKey = ' + g.serverPublicKey,
+                ];
+                if (p.presharedKey && String(p.presharedKey).trim()) {
+                    lines.push('PresharedKey = ' + String(p.presharedKey).trim());
+                }
+                lines.push('Endpoint = ' + host + ':' + port);
+                lines.push('AllowedIPs = 0.0.0.0/0');
+                lines.push('PersistentKeepalive = 25');
+                return lines.join('\n');
+            },
+            async copyWgReversePeerConfig() {
+                const text = this.wgReversePeerConfig();
+                if (!text) return;
+                if (typeof ClipboardManager !== 'undefined' && ClipboardManager.copyText) {
+                    const ok = await ClipboardManager.copyText(text);
+                    if (ok) {
+                        this.$message.success('{{ i18n "copied" }}');
+                        return;
+                    }
+                }
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    await navigator.clipboard.writeText(text);
+                    this.$message.success('{{ i18n "copied" }}');
+                }
             },
             // Reads the chosen file in the BROWSER and fills the form from it.
             // Returning false is what stops a-upload posting it: the parse is

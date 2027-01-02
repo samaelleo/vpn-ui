@@ -612,6 +612,50 @@
             >
           </a-upload>
         </a-form-item>
+        <template v-if="outbound.settings.kind === 'wireguard'">
+          <a-form-item label='{{ i18n "pages.xray.outbound.vpnOutReverseGen" }}'>
+            <a-button
+              icon="key"
+              :loading="outModal.wgPeerLoading"
+              @click="generateWgReverseKeys"
+              >{{ i18n "pages.xray.outbound.vpnOutReverseGenBtn" }}</a-button
+            >
+          </a-form-item>
+          <template v-if="outModal.wgPeerGen">
+            <a-form-item label='{{ i18n "pages.xray.outbound.vpnOutReverseHost" }}'>
+              <a-input
+                v-model.trim="outModal.wgPeerHost"
+                placeholder="203.0.113.10"
+              ></a-input>
+            </a-form-item>
+            <a-form-item
+              label='{{ i18n "pages.xray.outbound.vpnOutReversePeerConf" }}'
+              :label-col="{ span: 24 }"
+              :wrapper-col="{ span: 24 }"
+            >
+              <a-textarea
+                :value="wgReversePeerConfig()"
+                :rows="10"
+                readonly
+                :style="{ fontFamily: 'var(--font-mono)', fontSize: '12px', direction: 'ltr' }"
+              ></a-textarea>
+              <div
+                :style="{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginTop: '6px' }"
+              >
+                <a-button
+                  size="small"
+                  type="primary"
+                  icon="copy"
+                  @click="copyWgReversePeerConfig"
+                  >{{ i18n "pages.xray.outbound.vpnOutReverseCopy" }}</a-button
+                >
+                <span :style="{ opacity: 0.7, fontSize: '12px' }"
+                  >{{ i18n "pages.xray.outbound.vpnOutReverseHint" }}</span
+                >
+              </div>
+            </a-form-item>
+          </template>
+        </template>
         <a-form-item
           v-for="f in outbound.settings.visibleFields()"
           :key="outbound.settings.kind + '.' + f.name"

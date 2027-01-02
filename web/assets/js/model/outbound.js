@@ -2765,6 +2765,10 @@ Outbound.SshSettings = class extends CommonClass {
 // here does not fail, it produces a tunnel missing the field the operator filled
 // in. wireguard/awg/gre/openvpn/l2tp/ikev2 are mirrored from the landed drivers;
 // pptp, openconnect and sstp have no driver yet and are marked below.
+const VPN_OUT_WG_ONLY_FIELDS = [
+    { name: 'listenPort', type: 'number', def: null, min: 1, max: 65535, label: 'vpnOutListenPort', help: 'vpnOutListenPortHelp', placeholder: '51825' },
+];
+
 const VPN_OUT_WG_FIELDS = [
     { name: 'endpoint', type: 'text', def: '', label: 'vpnOutEndpoint', placeholder: '203.0.113.10:51820' },
     // Takes the [Interface] Address line of a wg .conf verbatim, comma-separated
@@ -2816,7 +2820,7 @@ const VPN_OUT_KINDS = {
     // beside xl2tpd, pptpd and ocserv (core.html). Naming the outbound after the
     // runtime made the tunnel look like a different protocol from the inbound it
     // dials.
-    wireguard: { label: 'WireGuard (C)', fields: VPN_OUT_WG_FIELDS },
+    wireguard: { label: 'WireGuard (C)', fields: VPN_OUT_WG_ONLY_FIELDS.concat(VPN_OUT_WG_FIELDS) },
     awg: { label: 'AmneziaWG', fields: VPN_OUT_AWG_FIELDS },
     openvpn: {
         label: 'OpenVPN',
@@ -3142,6 +3146,7 @@ const VPN_OUT_DEFAULT_KIND = 'wireguard';
 const WG_CONF_INTERFACE_KEYS = {
     privatekey: 'privateKey',
     address: 'address',
+    listenport: 'listenPort',
     mtu: 'mtu',
     jc: 'jc',
     jmin: 'jmin',

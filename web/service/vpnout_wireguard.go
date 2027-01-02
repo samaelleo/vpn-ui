@@ -87,7 +87,12 @@ type wgOutSettings struct {
 	// PresharedKey is optional and must match the server's, when it uses one.
 	PresharedKey string `json:"presharedKey"`
 	// Endpoint is the server's host:port. A name is resolved at Up (see below).
+	// Optional when ListenPort > 0 (reverse/server mode, where the remote peer
+	// initiates the handshake and WireGuard learns its roaming endpoint).
 	Endpoint string `json:"endpoint"`
+	// ListenPort puts this WireGuard outbound in reverse/listen mode on the given
+	// UDP port so a peer behind NAT/CGNAT can dial into the panel directly.
+	ListenPort int `json:"listenPort,omitempty"`
 	// Address is the tunnel address THEY assigned us, as one or more CIDRs. Accepts
 	// the comma-separated form of a .conf [Interface] Address line so an operator can
 	// paste it verbatim.
@@ -108,6 +113,9 @@ func (o *wgOutSettings) mtu() int {
 
 func (o *wgOutSettings) keepalive() time.Duration {
 	if o.Keepalive == nil {
+		if o.ListenPort > 0 {
+			return 0
+		}
 		return vpnOutDefaultKeepalive
 	}
 	if *o.Keepalive <= 0 {
@@ -220,7 +228,16 @@ func (o *wgOutSettings) validate() error {
 			return err
 		}
 	}
-	if err := vpnOutCheckEndpoint(o.Endpoint); err != nil {
+	if o.ListenPort < 0 || o.ListenPort > 65535 {
+		return fmt.Errorf("listen port %d is out of range (1-65535)", o.ListenPort)
+	}
+	if o.ListenPort > 0 {
+		if strings.TrimSpace(o.Endpoint) != "" {
+			if err := vpnOutCheckEndpoint(o.Endpoint); err != nil {
+				return err
+			}
+		}
+	} else if err := vpnOutCheckEndpoint(o.Endpoint); err != nil {
 		return err
 	}
 	addrs, err := vpnOutParseAddrs(o.Address)
@@ -269,9 +286,14 @@ func (d *wgOutDriver) Up(cfg VpnOutboundConfig) (string, error) {
 	// Resolved at every Up rather than once at save: a name is how consumer-grade
 	// remote servers are usually addressed, and the reconciler calling Up again is
 	// the only thing that ever moves the peer to the host's new address.
-	endpoint, err := net.ResolveUDPAddr("udp", strings.TrimSpace(st.Endpoint))
-	if err != nil {
-		return "", fmt.Errorf("endpoint %q: %w", st.Endpoint, err)
+	// In reverse/listen mode (ListenPort > 0) Endpoint is optional; when empty the
+	// kernel learns the peer's address from incoming handshakes.
+	var endpoint *net.UDPAddr
+	if ep := strings.TrimSpace(st.Endpoint); ep != "" {
+		endpoint, err = net.ResolveUDPAddr("udp", ep)
+		if err != nil {
+			return "", fmt.Errorf("endpoint %q: %w", st.Endpoint, err)
+		}
 	}
 
 	iface := d.iface(cfg)
@@ -294,7 +316,7 @@ func (d *wgOutDriver) Up(cfg VpnOutboundConfig) (string, error) {
 	}
 	defer cl.Close()
 
-	if err := d.configure(cl, iface, priv, peerPub, psk, endpoint, st.keepalive(), vpnOutHasV6(addrs)); err != nil {
+	if err := d.configure(cl, iface, priv, peerPub, psk, endpoint, st.ListenPort, st.keepalive(), vpnOutHasV6(addrs)); err != nil {
 		return "", fmt.Errorf("configuring %s: %w", iface, err)
 	}
 	return iface, nil
@@ -309,7 +331,7 @@ func (d *wgOutDriver) Up(cfg VpnOutboundConfig) (string, error) {
 // tunnel address exists, matching the v4-only default the inbound side uses to avoid
 // an IPv6 leak.
 func (d *wgOutDriver) configure(cl *wgctrl.Client, iface string, priv, peerPub wgtypes.Key,
-	psk *wgtypes.Key, endpoint *net.UDPAddr, keepalive time.Duration, withV6 bool) error {
+	psk *wgtypes.Key, endpoint *net.UDPAddr, listenPort int, keepalive time.Duration, withV6 bool) error {
 
 	dev, derr := cl.Device(iface)
 	var cur *wgtypes.Peer
@@ -343,16 +365,23 @@ func (d *wgOutDriver) configure(cl *wgctrl.Client, iface string, priv, peerPub w
 	// returns a masked private key, and wgc.go's reconcilePeers already learned that
 	// re-setting an identical private key can reset live sessions.
 	needKey := derr != nil || dev == nil || dev.PublicKey != priv.PublicKey()
+	needPort := listenPort > 0 && (derr != nil || dev == nil || dev.ListenPort != listenPort)
 	pushPeer := needKey || cur == nil ||
 		allowedIPsKey(cur.AllowedIPs) != allowedIPsKey(allowed) ||
 		cur.PersistentKeepaliveInterval != keepalive ||
 		cur.PresharedKey != *peer.PresharedKey
 
 	// The endpoint is compared against what WE last pushed, not against the device:
-	// see the lastEndpoint comment on wgOutDriver.
-	if cur == nil || cur.Endpoint == nil || d.endpointChanged(iface, endpoint.String()) {
-		peer.Endpoint = endpoint
-		pushPeer = true
+	// see the lastEndpoint comment on wgOutDriver. When endpoint is nil (listen
+	// mode), peer.Endpoint stays nil so the kernel keeps any roaming endpoint
+	// learned from incoming handshakes.
+	epStr := ""
+	if endpoint != nil {
+		epStr = endpoint.String()
+		if cur == nil || cur.Endpoint == nil || d.endpointChanged(iface, epStr) {
+			peer.Endpoint = endpoint
+			pushPeer = true
+		}
 	}
 
 	var ops []wgtypes.PeerConfig
@@ -369,13 +398,13 @@ func (d *wgOutDriver) configure(cl *wgctrl.Client, iface string, priv, peerPub w
 			}
 		}
 	}
-	if !needKey && len(ops) == 0 {
+	if !needKey && !needPort && len(ops) == 0 {
 		return nil // steady state: do not disturb the live session
 	}
 
-	// ListenPort is deliberately left unset. A client dials out, so the kernel's
-	// ephemeral port is correct, and pinning one risks colliding with a wg-c INBOUND
-	// listening on this same host.
+	// ListenPort is left unset in normal client mode so the kernel picks an
+	// ephemeral port and avoids colliding with wg-c inbounds. In reverse/listen
+	// mode (listenPort > 0), pin it so remote peers behind NAT can dial in.
 	//
 	// No FwMark either, which wg-quick DOES need: it puts its default route in the
 	// main table and then has to except the tunnel's own encrypted packets from it.
@@ -387,10 +416,14 @@ func (d *wgOutDriver) configure(cl *wgctrl.Client, iface string, priv, peerPub w
 	if needKey {
 		wcfg.PrivateKey = &priv
 	}
+	if needPort {
+		lp := listenPort
+		wcfg.ListenPort = &lp
+	}
 	if err := cl.ConfigureDevice(iface, wcfg); err != nil {
 		return err
 	}
-	d.rememberEndpoint(iface, endpoint.String())
+	d.rememberEndpoint(iface, epStr)
 	return nil
 }
 
@@ -441,7 +474,11 @@ func (d *wgOutDriver) Status(cfg VpnOutboundConfig) (bool, string) {
 		if p.PublicKey != peerPub {
 			continue
 		}
-		return vpnOutStatusDetail(iface, vpnOutEndpointText(p.Endpoint, st.Endpoint),
+		epLabel := vpnOutEndpointText(p.Endpoint, st.Endpoint)
+		if epLabel == "" && st.ListenPort > 0 {
+			epLabel = fmt.Sprintf("peer on UDP :%d", st.ListenPort)
+		}
+		return vpnOutStatusDetail(iface, epLabel,
 			p.LastHandshakeTime, p.ReceiveBytes, p.TransmitBytes)
 	}
 	return false, iface + ": the server is not configured as a peer (re-save this outbound)"
@@ -739,4 +776,90 @@ func vpnOutStatusDetail(iface, endpoint string, handshake time.Time, rx, tx int6
 	}
 	return up, fmt.Sprintf("%s: %s to %s, last handshake %s ago, rx %s / tx %s",
 		iface, state, endpoint, age, common.FormatTraffic(rx), common.FormatTraffic(tx))
+}
+
+// GenerateWireguardReverseKeypair generates matching server and peer WireGuard
+// keypairs plus an unused local 10.66.<n>.1/24 address, UDP listen port (starting
+// at 51825), and suggested host IPv4 so a remote exit node behind NAT/CGNAT can
+// dial into a WireGuard (C) outbound directly.
+func GenerateWireguardReverseKeypair(fallbackHost string) (map[string]any, error) {
+	serverPriv, err := wgtypes.GeneratePrivateKey()
+	if err != nil {
+		return nil, fmt.Errorf("generate server key: %w", err)
+	}
+	peerPriv, err := wgtypes.GeneratePrivateKey()
+	if err != nil {
+		return nil, fmt.Errorf("generate peer key: %w", err)
+	}
+
+	host := ""
+	if ifAddrs, err := net.InterfaceAddrs(); err == nil {
+		for _, a := range ifAddrs {
+			ipNet, ok := a.(*net.IPNet)
+			if !ok || ipNet.IP == nil {
+				continue
+			}
+			v4 := ipNet.IP.To4()
+			if v4 == nil || v4.IsLoopback() || v4.IsPrivate() || v4.IsLinkLocalUnicast() {
+				continue
+			}
+			host = v4.String()
+			break
+		}
+	}
+	if host == "" {
+		host = strings.TrimSpace(fallbackHost)
+	}
+
+	usedAddrs := map[string]bool{}
+	usedPorts := map[int]bool{}
+	for _, cfg := range safeListVpnOutbounds() {
+		if cfg.Kind != VpnOutWireguard {
+			continue
+		}
+		for _, ip := range wgOutInstance.LocalAddrs(cfg) {
+			usedAddrs[ip.String()] = true
+		}
+		if st, err := wgOutInstance.settings(cfg); err == nil && st.ListenPort > 0 {
+			usedPorts[st.ListenPort] = true
+		}
+	}
+
+	address := "10.66.0.1/24"
+	for n := 0; n <= 250; n++ {
+		candIP := fmt.Sprintf("10.66.%d.1", n)
+		if !usedAddrs[candIP] {
+			address = candIP + "/24"
+			break
+		}
+	}
+
+	listenPort := 51825
+	for p := 51825; p <= 52500; p++ {
+		if !usedPorts[p] {
+			listenPort = p
+			break
+		}
+	}
+
+	return map[string]any{
+		"serverPrivateKey": serverPriv.String(),
+		"serverPublicKey":  serverPriv.PublicKey().String(),
+		"peerPrivateKey":   peerPriv.String(),
+		"peerPublicKey":    peerPriv.PublicKey().String(),
+		"host":             host,
+		"address":          address,
+		"listenPort":       listenPort,
+	}, nil
+}
+
+// safeListVpnOutbounds returns configured VPN outbounds or nil when the DB is
+// not initialized (e.g. unit tests running without a database).
+func safeListVpnOutbounds() (out []VpnOutboundConfig) {
+	defer func() {
+		if recover() != nil {
+			out = nil
+		}
+	}()
+	return (&VpnOutboundService{}).List()
 }

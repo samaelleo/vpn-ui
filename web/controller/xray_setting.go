@@ -352,6 +352,13 @@ func (a *XraySettingController) vpnoutbound(c *gin.Context) {
 	case "status":
 		up, detail := a.VpnOutboundService.Status(c.PostForm("tag"))
 		jsonObj(c, gin.H{"running": up, "detail": detail}, nil)
+	case "wgkeygen":
+		keys, err := service.GenerateWireguardReverseKeypair(browserHost(c))
+		if err != nil {
+			jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+			return
+		}
+		jsonObj(c, keys, nil)
 	default:
 		jsonObj(c, a.VpnOutboundService.List(), nil)
 	}

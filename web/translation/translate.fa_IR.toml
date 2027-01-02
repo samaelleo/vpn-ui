@@ -887,6 +887,14 @@
 "load" = "فشار سرور"
 "vpnOutDuplicateIpInbound" = "آی‌پی تونل {{ .ip }} تکراری است و قبلاً در اینباند پنل «{{ .name }}» ({{ .proto }}) استفاده شده است."
 "vpnOutDuplicateIpOutbound" = "آی‌پی تونل {{ .ip }} تکراری است و قبلاً در اوتباند «{{ .name }}» ({{ .proto }}) ثبت شده است."
+"vpnOutListenPort" = "پورت شنود (Listen)"
+"vpnOutListenPortHelp" = "پورت UDP اختیاری برای حالت معکوس (Reverse Exit Node). با تنظیم آن، فیلد Endpoint اختیاری می‌شود و مودم یا نود پشت NAT/CGNAT مستقیم به این اوتباند متصل می‌شود."
+"vpnOutReverseGen" = "حالت Reverse Exit"
+"vpnOutReverseGenBtn" = "ساخت کلید و کانفیگ مودم"
+"vpnOutReverseHost" = "آی‌پی / دامنه عمومی سرور"
+"vpnOutReversePeerConf" = "کانفیگ کلاینت (پیست در مودم / Exit Node)"
+"vpnOutReverseCopy" = "کپی کانفیگ"
+"vpnOutReverseHint" = "قبل از ذخیره این کانفیگ را کپی کنید؛ کلید خصوصی مودم فقط همین‌جا نمایش داده می‌شود."
 
 [pages.xray.balancer]
 "addBalancer" = "افزودن بالانسر"
